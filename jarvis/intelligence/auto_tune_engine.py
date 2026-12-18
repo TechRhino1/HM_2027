@@ -84,6 +84,21 @@ def dynamic_on(edge: float, was_on: bool) -> bool:
     return edge >= (DYN_EXIT_R if was_on else DYN_ENTER_R)
 
 
+def _demo_style_prior(symbol):
+    """Use the approved primary style's training return, never its holdout return."""
+    from jarvis.backtesting import exit_geometry as eg
+    from jarvis.config.settings import SETTINGS
+    if SETTINGS.trading.use_calibrated_entry_policy:
+        return None
+    style = eg.primary_style(symbol)
+    if not style:
+        return None
+    row = (eg._engine_evidence(symbol) or {}).get(style)
+    if not row or eg.cell_refusal(symbol, style, row, *eg._hurdle(symbol)):
+        return None
+    return float(row["train_expectancy_r"]), int(row["train_trades"]), style
+
+
 def _dynamic_inputs(orchestrator: Any) -> Tuple[Dict[str, Tuple[int, float]], Dict[str, Tuple[float, int]]]:
     """({symbol: (n, live mean R)}, {symbol: (calibrated out-of-sample R, its trades)}); empty on failure."""
     live: Dict[str, Tuple[int, float]] = {}
@@ -125,8 +140,10 @@ class AutoTuneEngine:
         usd_count = 0
         for c in ranked:
             sym, was_on = c["symbol"], c["symbol"] in incumbents
-            why = (f"edge {c['edge']:+.2f}R (live {c['live_r']:+.2f}R n={c['n']}, prior "
-                   + (f"{c['prior_r']:+.2f}R" if c["prior_r"] is not None else "none") + ")")
+            why = (f"edge {c['edge']:+.4f}R (live {c['live_r']:+.2f}R n={c['n']}, prior "
+                   + (f"{c['prior_r']:+.4f}R" if c["prior_r"] is not None else "none") + ")")
+            if c.get("prior_style"):
+                why += f" using {c['prior_style']} train"
             pause = ("market session closed" if not c["is_open"] else
                      f"spread friction high ({c['spread_pips']}p > {c['max_spread']}p)" if c["is_spread_spiked"] else None)
             if pause and not was_on:
@@ -346,6 +363,14 @@ class AutoTuneEngine:
                 incumbents = set()
             for c in candidates:
                 prior_r, prior_n = priors.get(c["symbol"], (None, None))
+                if str(getattr(orchestrator, "mode", "")).lower() == "demo":
+                    try:
+                        aligned = _demo_style_prior(c["symbol"])
+                    except Exception as exc:
+                        logger.warning("Style evidence unavailable for %s: %s", c["symbol"], exc)
+                        aligned = None
+                    if aligned:
+                        prior_r, prior_n, c["prior_style"] = aligned
                 c.update(dynamic_score(*live.get(c["symbol"], (0, 0.0)), prior_r, prior_n))
             sel, det = cls.dynamic_select(candidates, incumbents)
             selected_symbols |= sel

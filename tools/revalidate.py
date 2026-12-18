@@ -39,7 +39,9 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO not in sys.path:
     sys.path.insert(0, REPO)
 
-SYMBOLS = "XAUUSD,XAGUSD,BTCUSD,ETHUSD,SOLUSD,EURUSD,GBPUSD,USDJPY,USDCHF,USDCAD,AUDUSD,NZDUSD,US30,NAS100,GER40,UK100"
+from jarvis.data.symbol_registry import all_symbols
+
+SYMBOLS = ",".join(s.canonical for s in all_symbols())
 STYLES = "SCALP,DAY_TRADING,SWING,H4_SWING"
 NO_TRAIN = {"SCALP"}          # needs M1 (its timing tf) back to the train start; see m1_reaches()
 HOLDOUT_DAYS, GAP_DAYS, TRAIN_DAYS, CACHE_DAYS = 183, 3, 157, 365

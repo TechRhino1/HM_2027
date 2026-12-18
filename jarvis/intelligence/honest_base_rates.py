@@ -129,6 +129,8 @@ class HonestBaseRate:
     bars: int = 0          # H1 bars in the window: bars/24 ~ trading days, the cluster count for n_eff
     tp_r: float = 1.5      # target width this rate was measured at (outcome = target before stop)
 
+    binary_equivalent: bool = False
+
     def as_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
@@ -280,6 +282,7 @@ def get_base_rate(
                 source=os.path.basename(path),
                 bars=int((block or {}).get("bars") or 0),
                 tp_r=float(tp),
+                binary_equivalent="win_rate_equiv" in m,
             )
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"Honest base rates: lookup failed for {symbol}: {exc}")

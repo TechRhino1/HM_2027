@@ -270,20 +270,28 @@ def broker_swap(root: str, symbol: str) -> Dict:
     for k, v in syms.items():
         if k.replace("#", "").upper() == symbol.upper():
             return v
+    from jarvis.data.symbol_registry import is_registered, resolve
+    if is_registered(symbol):
+        matches = [v for k,v in syms.items()
+                   if is_registered(k) and resolve(k).canonical == resolve(symbol).canonical]
+        if len(matches) == 1:
+            return matches[0]
+        if len(matches) > 1:
+            raise KeyError(f"{symbol}: ambiguous broker contract in {path}")
     raise KeyError(f"{symbol}: no swap terms in {path}")
 
 
 # ── main ───────────────────────────────────────────────────────────────────
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tf", default="H1,M15,M5")
+    ap.add_argument("--tf", default="H1,M15,M5,H4")
     ap.add_argument("--symbols", default="")
     ap.add_argument("--out", default=os.path.join(REPO, "reports", "trade_quality_audit.json"))
     ap.add_argument("--risk-pct", type=float, default=REALISED_RISK_PCT)
     ap.add_argument("--window", type=int, default=183, help="data window in days")
     ap.add_argument("--broker-specs", default=os.environ.get("HM_MARKET_DATA", r"D:\HM_V5.0\market_traded"),
                     help="data root holding real/broker_specs.json (the live terminal's swap terms)")
-    ap.add_argument("--widths", default="1.5,2.0,2.5,3.0",
+    ap.add_argument("--widths", default="1.5,2.0,2.5,3.0,3.5,4.0,4.5,5.0",
                     help="target widths (R) replayed with costs; consistent_gate reads tp<w>_costs")
     ap.add_argument("--hold-overnight", action="store_true",
                     help="let trades run past the 17:00 NY rollover (the live engine flattens before it)")
@@ -369,7 +377,10 @@ def main() -> int:
                   f"DD={base.get('max_dd_r', 0):8.1f}R", flush=True)
         report["styles"][f"{style}({tf})"] = style_rep
 
-    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    if not any(m.get("n", 0) > 0 for group in report["styles"].values()
+               for cell in group.values() for key,m in cell.items() if key.endswith("_costs")):
+        raise SystemExit("No measured trades. Check candidate and bar coverage. Existing report preserved.")
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fh:
         json.dump(report, fh, indent=2, default=str)
     print(f"\nwrote {args.out}")

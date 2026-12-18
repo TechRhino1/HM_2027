@@ -83,6 +83,23 @@ def _measured_width(rr):
     return width if abs(width - rr) <= _WIDTH_TOL else None
 
 
+def _equivalent_probability(rate, width, rr):
+    """Preserve the measured gross R when expressing it at a nearby target.
+
+    For managed exits the stored equivalent is (1 + gross_R)/(1 + width).
+    Changing only the payoff creates artificial EV. Raw frequencies have no
+    such interpretation and are kept separate.
+    """
+    p = float(rate.win_rate)
+    if not math.isfinite(p) or not 0 <= p <= 1:
+        raise ValueError("invalid historical probability")
+    if getattr(rate, "binary_equivalent", False) and width != rr:
+        p = p * (1.0 + width) / (1.0 + rr)
+    if not math.isfinite(p) or not 0 <= p <= 1:
+        raise ValueError("unsupported target conversion")
+    return p
+
+
 def _target_prior(symbol, style, rr):
     """Use the same target as the cost gate. A universe proxy is not symbol evidence."""
     width = _measured_width(rr)
@@ -90,6 +107,19 @@ def _target_prior(symbol, style, rr):
         return None
     rate = get_honest_base_rate(symbol, style, tp=width)
     return rate if rate is not None and not rate.proxy else None
+
+
+def _gate_terminal():
+    _mt5 = None
+    try:
+        import MetaTrader5 as _mt5mod
+        from jarvis.execution.broker_lock import locked as _locked
+        from jarvis.config.runtime import is_offline
+        if not is_offline() and _locked(_mt5mod.terminal_info) is not None:
+            _mt5 = _mt5mod
+    except Exception:  # noqa: BLE001 - offline / backtest: registry money
+        _mt5 = None
+    return _mt5
 
 
 def consistent_gate(symbol: str, style: str, side: str, price: float, risk_dist: float, rr: float,
@@ -128,8 +158,12 @@ def consistent_gate(symbol: str, style: str, side: str, price: float, risk_dist:
         bars_per_day = {"SCALP(M5)": 288, "DAY_TRADING(M15)": 96, "SWING(H1)": 24,
                         "H4_SWING(H4)": 6, "D1_SWING(D1)": 1}.get(hbr.style, 24)
         n_eff = float(min(hbr.n, max(1.0, hbr.bars / bars_per_day) if hbr.bars else hbr.n))
-        upper = tm.wilson_upper(hbr.win_rate, n_eff)
-        p_cal = float(hbr.win_rate)
+        if hbr.n < 1 or not math.isfinite(hbr.n):
+            return dict(out, passes=False, reason="invalid sample count")
+        p_cal = _equivalent_probability(hbr, width, rr)
+        out.update(measured_probability=round(hbr.win_rate, 6),
+                   binary_equivalent=bool(getattr(hbr, "binary_equivalent", False)))
+        upper = tm.wilson_upper(p_cal, n_eff)
         p = tm.p_used(p_cal, upper)
         sgn = 1.0 if side == "BUY" else -1.0
         sl, tp = price - sgn * risk_dist, price + sgn * rr * risk_dist
@@ -166,7 +200,7 @@ def consistent_gate(symbol: str, style: str, side: str, price: float, risk_dist:
         if ok and ev <= 0:
             logger.error(f"[{symbol}] consistent gate INCONSISTENT: p_used {p:.4f} >= {req:.4f} but EV_R {ev:.4f} <= 0")
             return dict(out, passes=False, reason="calculation inconsistency: probability passed, EV_R <= 0")
-        if not ok and upper < req:
+        if not ok and p < tm.break_even_p(rr_money, c_r):
             why = "history does not support break-even at this RR"
         return dict(out, passes=bool(ok), reason=why)
     except Exception as exc:  # noqa: BLE001 - never take the decision loop down; record why
@@ -852,7 +886,7 @@ class DecisionEngine:
             hbr = _target_prior(context.symbol, _honest_style, prior_rr)
             honest_base_rate = hbr
             if hbr is not None and hbr.n >= 10:
-                honest_wr = hbr.win_rate
+                honest_wr = _equivalent_probability(hbr, getattr(hbr, "tp_r", prior_rr), prior_rr)
                 logger.debug(f"[{context.symbol}] Honest base rate loaded: wr={hbr.win_rate:.1%} n={hbr.n}")
         except Exception as _honest_exc:
             logger.debug(f"[{context.symbol}] honest base rate unavailable: {_honest_exc}")
@@ -1025,15 +1059,7 @@ class DecisionEngine:
         consistent = None
         if tentative_bias in ("BUY", "SELL"):
             from jarvis.config.settings import SETTINGS as _S
-            _mt5 = None
-            try:
-                import MetaTrader5 as _mt5mod
-                from jarvis.execution.broker_lock import locked as _locked
-                from jarvis.config.runtime import is_offline
-                if not is_offline() and _locked(_mt5mod.terminal_info) is not None:
-                    _mt5 = _mt5mod
-            except Exception:  # noqa: BLE001 - offline / backtest: registry money
-                _mt5 = None
+            _mt5 = _gate_terminal()
             _lots = max(0.01, planned_risk_dollars / (max(risk_dist, 1e-9) * spec.contract_size)) if risk_dist > 0 else 0.0
             from jarvis.config.settings import practice_margin_for
             _pm = practice_margin_for(_mt5)
@@ -2037,8 +2063,14 @@ class DecisionEngine:
             style, sl_price, tp1_price, tp2_price, tp3_price, first_target_price, risk_dist, is_micro_mode,
             regime, gate_passed, gate_policy_decision, decision_action, rejection_reasons, failing_reasons,
             threat_lvl, _ev_rr, strategy_triggered, _spread_cost, _slippage, _risk_dollars, ev, final_win_p,
-            ev_dollars
+            ev_dollars, priced_gate=_cg if consistent_passed(quality_gate) else None
         )
+        if _cg.get("repriced") and "p_used" in _cg:
+            calibrated_win_p = float(_cg["p_used"])
+            probabilities[tentative_bias.lower()] = calibrated_win_p
+            if not _cg["passes"]:
+                for name in ("Calibrated Win Prob >= 50%", "Positive Expected Value", "Honest Base Rate + 5%"):
+                    quality_gate.checks[name] = False
         # The order-type step can still refuse (too late for the limit, a level in the way, final
         # R:R). Publish those reasons too, or the journal shows a refusal with no cause.
         quality_gate.failing_reasons = list(dict.fromkeys(failing_reasons))
@@ -2839,7 +2871,7 @@ class DecisionEngine:
         style, sl_price, tp1_price, tp2_price, tp3_price, first_target_price, risk_dist, is_micro_mode,
         regime, gate_passed, gate_policy_decision, decision_action, rejection_reasons, failing_reasons,
         threat_lvl, _ev_rr, strategy_triggered, _spread_cost, _slippage, _risk_dollars, ev, final_win_p,
-        ev_dollars
+        ev_dollars, priced_gate=None
     ):
         """Order type, missed-the-boat and adversarial-barrier checks, and the final R:R."""
         tp_dist = abs(tp_price - entry_price)
@@ -3105,7 +3137,27 @@ class DecisionEngine:
         rr_ratio = round(tp_dist / max(risk_dist, 1e-9), 2)
         # The arbiter promotes on decision.expected_value: keep it on the final levels' R:R.
         _final_rr = _live_rr_for_ev(context.symbol, rr_ratio)
-        if abs(_final_rr - _ev_rr) > 1e-6 and strategy_triggered:
+        if priced_gate is not None and gate_passed and strategy_triggered:
+            # A scalp adjustment, limit entry or barrier tuck can change the
+            # target width or stop cost after the first probability check.
+            spec = resolve_symbol(context.symbol)
+            lots = max(0.01, _risk_dollars / (max(risk_dist, 1e-9) * spec.contract_size))
+            final = consistent_gate(
+                context.symbol, style, tentative_bias, entry_price, risk_dist,
+                _live_rr_for_ev(context.symbol, tp_dist / max(risk_dist, 1e-9)),
+                float(context.volatility.current_spread_pips) * spec.pip_size,
+                0.02 * float(context.volatility.atr), lots, priced_gate["margin"],
+                mt5=_gate_terminal())
+            priced_gate.clear()
+            priced_gate.update(final, repriced=True)
+            ev = float(final.get("ev_r", 0.0))
+            ev_dollars = round(ev * _risk_dollars, 2)
+            if not final["passes"]:
+                gate_passed = False
+                decision_action, gate_policy_decision = "NO_TRADE", "BLOCK"
+                failing_reasons.append("FINAL_PROBABILITY_GATE")
+                rejection_reasons.append(final["reason"])
+        elif abs(_final_rr - _ev_rr) > 1e-6 and strategy_triggered:
             # Cost on the FINAL stop distance: _spread_cost/_slippage were priced on the stop before the
             # levels were adjusted, so a tightened stop understated the cost in R (audit 2026-12-08, M3).
             _cost_r = _trade_cost_r(context, resolve_symbol(context.symbol), risk_dist)
