@@ -1,0 +1,414 @@
+{
+  "active": "v41",
+  "versions": {
+    "v1": {
+      "file": "v1.json",
+      "sha256": "d39b6f591563cd33",
+      "parent": null,
+      "created": "2026-12-02T05:17:56Z",
+      "reason": "bootstrap: froze the state live trading was using",
+      "author": "system",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v2": {
+      "file": "v2.json",
+      "sha256": "545538b2278ce5b3",
+      "parent": "v1",
+      "created": "2026-12-02T05:17:56Z",
+      "reason": "persist forward_tests.modes",
+      "author": "admin",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v3": {
+      "file": "v3.json",
+      "sha256": "ac6f5e266ac83e62",
+      "parent": "v1",
+      "created": "2026-12-02T05:42:38Z",
+      "reason": "persist trading.auto_tune",
+      "author": "dashboard",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v4": {
+      "file": "v4.json",
+      "sha256": "1e10a87506a14532",
+      "parent": "v3",
+      "created": "2026-12-02T05:42:43Z",
+      "reason": "persist trading.allowed_symbols",
+      "author": "dashboard",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v5": {
+      "file": "v5.json",
+      "sha256": "d2996ec751f4dcf7",
+      "parent": "v4",
+      "created": "2026-12-02T05:43:41Z",
+      "reason": "persist trading.auto_tune",
+      "author": "dashboard",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v6": {
+      "file": "v6.json",
+      "sha256": "da0b8652711df0d3",
+      "parent": "v5",
+      "created": "2026-12-02T05:44:00Z",
+      "reason": "persist trading.allowed_symbols",
+      "author": "dashboard",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v7": {
+      "file": "v7.json",
+      "sha256": "ce3d26be27e467d5",
+      "parent": "v6",
+      "created": "2026-12-02T11:59:07Z",
+      "reason": "persist forward_tests.modes",
+      "author": "admin",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v8": {
+      "file": "v8.json",
+      "sha256": "2b004128e56ab54e",
+      "parent": "v7",
+      "created": "2026-12-02T11:59:09Z",
+      "reason": "persist forward_tests.modes",
+      "author": "admin",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v9": {
+      "file": "v9.json",
+      "sha256": "e8def835bb1e7ddc",
+      "parent": "v8",
+      "created": "2026-12-02T11:59:10Z",
+      "reason": "persist forward_tests.modes",
+      "author": "admin",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v10": {
+      "file": "v10.json",
+      "sha256": "5a995cbed53aee81",
+      "parent": "v9",
+      "created": "2026-12-02T11:59:11Z",
+      "reason": "persist forward_tests.modes",
+      "author": "admin",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v11": {
+      "file": "v11.json",
+      "sha256": "2da9b1610bd8f0fd",
+      "parent": "v10",
+      "created": "2026-12-02T12:00:08Z",
+      "reason": "persist trading.allowed_symbols",
+      "author": "dashboard",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v12": {
+      "file": "v12.json",
+      "sha256": "68984f1a711b2b16",
+      "parent": "v11",
+      "created": "2026-12-02T12:00:20Z",
+      "reason": "persist trading.auto_tune",
+      "author": "dashboard",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v13": {
+      "file": "v13.json",
+      "sha256": "1dd1de3856b48421",
+      "parent": "v12",
+      "created": "2026-12-02T12:00:21Z",
+      "reason": "persist trading.allowed_symbols",
+      "author": "dashboard",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v14": {
+      "file": "v14.json",
+      "sha256": "675eb9b5385174fd",
+      "parent": "v13",
+      "created": "2026-12-02T22:02:31Z",
+      "reason": "persist trading.allowed_symbols",
+      "author": "dashboard",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v15": {
+      "file": "v15.json",
+      "sha256": "1dd1de3856b48421",
+      "parent": "v14",
+      "created": "2026-12-02T23:32:43Z",
+      "reason": "persist trading.allowed_symbols",
+      "author": "dashboard",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v16": {
+      "file": "v16.json",
+      "sha256": "115a5e3c67e05af0",
+      "parent": "v15",
+      "created": "2026-12-03T03:30:11Z",
+      "reason": "persist forward_tests.modes",
+      "author": "claude",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v17": {
+      "file": "v17.json",
+      "sha256": "6a5f8cc3e1204d1d",
+      "parent": "v16",
+      "created": "2026-12-03T09:18:24Z",
+      "reason": "persist forward_tests.modes",
+      "author": "admin",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v18": {
+      "file": "v18.json",
+      "sha256": "ca59dd1e6cc447fa",
+      "parent": "v17",
+      "created": "2026-12-03T09:18:24Z",
+      "reason": "persist forward_tests.modes",
+      "author": "admin",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v19": {
+      "file": "v19.json",
+      "sha256": "ad5c987472610149",
+      "parent": "v18",
+      "created": "2026-12-03T11:22:46Z",
+      "reason": "persist trading.engine_dispatch, trading.engine_dispatch_styles",
+      "author": "claude (operator request 2026-12-03: turn engine on, demo)",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v20": {
+      "file": "v20.json",
+      "sha256": "e3ae73d357158bac",
+      "parent": "v19",
+      "created": "2026-12-03T11:27:48Z",
+      "reason": "persist trading.allowed_symbols, trading.auto_tune",
+      "author": "claude (operator request 2026-12-03: all 16 symbols, demo)",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v21": {
+      "file": "v21.json",
+      "sha256": "c992419590de73ed",
+      "parent": "v20",
+      "created": "2026-12-03T14:24:55Z",
+      "reason": "persist gates.practice_mode",
+      "author": "claude: user asked 'Add practice mode' (demo only)",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v22": {
+      "file": "v22.json",
+      "sha256": "89580c76c0dbff77",
+      "parent": "v21",
+      "created": "2026-12-03T17:46:02Z",
+      "reason": "persist gates.deployment_overrides",
+      "author": "claude: user said 'Yes, demo override'",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v23": {
+      "file": "v23.json",
+      "sha256": "6974edb760a10152",
+      "parent": "v22",
+      "created": "2026-12-04T18:31:14Z",
+      "reason": "persist trading.auto_tune",
+      "author": "dashboard",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v24": {
+      "file": "v24.json",
+      "sha256": "8daa6e731bd35d7a",
+      "parent": "v23",
+      "created": "2026-12-04T18:31:20Z",
+      "reason": "persist trading.allowed_symbols",
+      "author": "dashboard",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v25": {
+      "file": "v25.json",
+      "sha256": "99b8d379c454c6a3",
+      "parent": "v24",
+      "created": "2026-12-04T19:26:48Z",
+      "reason": "persist trading.disabled_styles, trading.scalp_max_spread_to_stop",
+      "author": "claude: approved plan (Scalp on paper)",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v26": {
+      "file": "v26.json",
+      "sha256": "ace0b4b9edbdabcd",
+      "parent": "v25",
+      "created": "2026-12-05T17:28:13Z",
+      "reason": "persist trading.paper_only_strategies",
+      "author": "claude: approved plan (risk upgrade)",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v27": {
+      "file": "v27.json",
+      "sha256": "5c7dc11ae22d6b82",
+      "parent": "v26",
+      "created": "2026-12-05T17:28:13Z",
+      "reason": "persist risk.drawdown_lookback_days",
+      "author": "claude: approved plan (risk upgrade)",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v28": {
+      "file": "v28.json",
+      "sha256": "7c4f268abfc1ba2e",
+      "parent": "v27",
+      "created": "2026-12-08T21:55:22Z",
+      "reason": "remove 31 deployment overrides for symbols not in trading.allowed_symbols (inert; user approved 2026-12-09)",
+      "author": "operator",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v29": {
+      "file": "v29.json",
+      "sha256": "34da45769d4b2e1c",
+      "parent": "v28",
+      "created": "2026-12-09T20:47:14Z",
+      "reason": "persist forward_tests.max_real_positions",
+      "author": "operator",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v30": {
+      "file": "v30.json",
+      "sha256": "d9964fdba74085ee",
+      "parent": "v29",
+      "created": "2026-12-10T17:18:08Z",
+      "reason": "persist gates.consistent_probability_gates",
+      "author": "operator",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v31": {
+      "file": "v31.json",
+      "sha256": "4d6f615b2ba59138",
+      "parent": "v30",
+      "created": "2026-12-12T17:05:29Z",
+      "reason": "persist gates.consistent_probability_gates",
+      "author": "operator: practice mode on demo (user choice 2026-12-12)",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v32": {
+      "file": "v32.json",
+      "sha256": "d06a2e8033202c61",
+      "parent": "v31",
+      "created": "2026-12-12T17:12:27Z",
+      "reason": "persist gates.consistent_probability_gates, gates.practice_margin",
+      "author": "operator: practice margin 0.0 on demo accounts (user choice 2026-12-12)",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v33": {
+      "file": "v33.json",
+      "sha256": "87e657ada765e720",
+      "parent": "v32",
+      "created": "2026-12-13T12:26:39Z",
+      "reason": "persist trading.engine_dispatch_styles, trading.engine_dispatch",
+      "author": "admin",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v34": {
+      "file": "v34.json",
+      "sha256": "e6192aa5c0927fd0",
+      "parent": "v33",
+      "created": "2026-12-17T03:20:40Z",
+      "reason": "persist trading.engine_dispatch_styles, trading.engine_dispatch",
+      "author": "admin",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v35": {
+      "file": "v35.json",
+      "sha256": "1a61db15382f1c78",
+      "parent": "v34",
+      "created": "2026-12-17T03:55:03Z",
+      "reason": "persist verifier.mode",
+      "author": "admin",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v36": {
+      "file": "v36.json",
+      "sha256": "e229740daee6de5f",
+      "parent": "v35",
+      "created": "2026-12-17T03:55:18Z",
+      "reason": "persist trading.calibrated_policy_trader",
+      "author": "admin",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v37": {
+      "file": "v37.json",
+      "sha256": "f5ecc15ae4b53091",
+      "parent": "v36",
+      "created": "2026-12-17T03:55:21Z",
+      "reason": "persist gates.rr_floor_mode",
+      "author": "admin",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v38": {
+      "file": "v38.json",
+      "sha256": "053eb1e67305599d",
+      "parent": "v37",
+      "created": "2026-12-17T03:55:24Z",
+      "reason": "persist trading.stand_down_when_no_candidate",
+      "author": "admin",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v39": {
+      "file": "v39.json",
+      "sha256": "e2df4b588f0c2512",
+      "parent": "v38",
+      "created": "2026-12-18T09:50:50Z",
+      "reason": "persist trading.allowed_symbols",
+      "author": "dashboard",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v40": {
+      "file": "v40.json",
+      "sha256": "545a5914559b3613",
+      "parent": "v39",
+      "created": "2026-12-18T10:26:57Z",
+      "reason": "Retire 29 demo practice exceptions and restore normal confidence floors",
+      "author": "Codex",
+      "validation": {}
+    },
+    "v41": {
+      "file": "v41.json",
+      "sha256": "2f8a16753868e83b",
+      "parent": "v40",
+      "created": "2026-12-18T10:47:27Z",
+      "reason": "persist trading.allowed_symbols",
+      "author": "dashboard",
+      "validation": {},
+      "status": "ACTIVE"
+    }
+  }
+}

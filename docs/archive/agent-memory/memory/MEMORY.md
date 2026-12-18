@@ -1,0 +1,111 @@
+# HM-AI / HM Algo 2.0 — index
+
+Injected every session; the **tail** is what gets lost, so detail belongs in the files below, not here.
+Rules only; detail elsewhere: **`MASTER_PLAN.md`** (backlog M0–M5), **`AGENT_SYSTEM.md`** (multi-agent),
+**`TRAPS.md`** (every trap), `AUDIT-2026-09.md` (signal quality), `AUDIT-TRADES-2026-09.md` (trade data),
+`YYYY-MM-DD.md` (sessions), `AUDIT-3-TRACKS-2026-09-23.md` (§J, 3-track audit). Skills:
+`diagnose-git-push-auth`, `recover-vanished-working-tree`, `audit-trading-system-integrity`,
+`diagnose-layout-defects`.
+
+## Signal quality — **the entry signal has no measured edge.**
+
+Loses money on real MT5 data; **DSR > 0.95 met by 0/20** (94,937 rows = **327 independent bets**). **`AUDIT-2026-09.md`**. **Consume `spread_pips`, never raw `spread` ×
+`pip_size`.** **No parameter makes it profitable (§P, measured):** the ranking variables are **inverted**
+(top quintile of `score`/`master_score`/`dissection_score` is the WORST, t to −3.96); the wide-TP "rescue"
+is **WTI alone** (54% of trades) and **reverses out-of-sample**; the cost lever is adverse (§J). **The
+lever is the entry model — a strategy change, not a fix.** The gate `ai_score` is **never persisted** —
+unauditable. `tools/audit_selectivity_edge.py`.
+
+## The news calendar is FABRICATED; its backoff cannot dedupe a burst
+
+**Check `is_fallback`** — the engine substitutes a **hardcoded 7-event plan** when the live fetch fails and
+**pads** short real feeds with it, so a returned calendar holds currencies no feed sent (cost MACRO **−25**
+= **−4.2 on `ai_score`**, a hard gate).
+**§R: a backoff arms only AFTER a failure, so it cannot collapse a concurrent burst** — one shared
+`GLOBAL_NEWS_ENGINE`, 9 cluster callers, 9 identical warnings in 1s. Fixed by a **single-flight claim, not a
+lock** (removing the lock reddens nothing; removing the claim reddens **4**). **A
+concurrency test without a hold measures scheduling luck.** *Detail: `TRAPS.md` §O / §R.*
+
+## Environment
+
+Writes outside the project dir are refused. Bash, not the other Windows shell. Python 3.13.12 at
+`…\binaries\python\versions\3.13.12\python.exe`. **`env` as a command wrapper silently swallows its
+payload** — see Baselines.
+
+## Non-negotiables
+
+* **`.git/` is not safe here** — files vanish overnight (4 incidents; two after `git stash`). Commit and
+  push early, **never `git stash`**. Some paths are **not writable** — hardlink alias in `.scratch/_restore/`.
+* **No hot-reload.** Python edits need a restart; static files and templates are re-read per request.
+  *A hang that does not reproduce in a fresh interpreter is a stale process.* `py-spy dump --pid <pid>`.
+* **Push: bypass the credential selector.** Plain `git push` hung 6m37s; the helper path **has a space**.
+  `git -c credential.helper= -c credential.helper='!tools/gcm_wrap.sh' push origin main`. `git status`
+  always says `[gone]` — verify with `git ls-remote`. Use `git commit -F <file>`.
+
+## Running the platform
+
+`HM_start.py [paper|live]` — **real MT5 data; `paper` = simulated fills**; **default `live`**
+(`HM_start.py:360`). **The account is DEMO** (`trade_mode == 0`) despite LIVE mode — **read `trade_mode`,
+never the server name**. **Session background tasks are killed at end of turn** — launch detached via
+`Start-Process` (PowerShell-from-bash and `cmd.exe`-from-PowerShell are both blocked). `HM_dashboard.bat`
+is dashboard-only. Routes: **`TRAPS.md`**.
+
+## Baselines
+
+**pytest junit `tests=3350 failures=0 errors=0 skipped=2`, 0 failing testcases** (2026-09-24) — green,
+not tolerated. Parse `--junit-xml`; the harness truncates stdout so `-rf` never prints. **The sandbox's
+bulk-delete guard is per-TURN and cumulative** — after enough deletions a suite run returns ~169 bogus
+`errors` (`SAFE_DELETE_BULK_REJECTED`), NOT a regression; a clean run needs an intact budget.
+
+**NEVER wrap a command in `env`** — `env FOO=bar python -c "print(1)"` prints **nothing**, exit 0: it
+swallows whatever it wraps. That, not `--basetemp`, is why pytest "succeeded" with an empty log.
+`python -m pytest` also no-ops here (yet `pytest --version` works). Working invocation:
+
+`NO_PROXY='*' <python> -c "import pytest,sys; sys.exit(pytest.main(['-q','--junit-xml=.scratch/pytest.xml']))"`
+
+**~7.8 min**. **A command that "succeeds" instantly with no output — suspect the wrapper,
+not the payload.** `nohup &` / `run_in_background` do not survive here. `tools/` — 12 harnesses, all green.
+
+## Measurement instruments
+
+**Key on the harness version (a `salt`), not only on its inputs** — a cache key that omits the instrument
+is a cache that lies. **Check the instrument before believing the number** — §J's first "noise both ways"
+reading was an artefact, and corrected §J is **ADVERSE** (−47…−87 R, 7/8 symbols), **96% of it a VOLUME
+effect**. **A wall-clock timeout on GIL-bound work is load-dependent** — MACRO gets 2.0s, so retract any
+"deterministic" claim. **A fallback must not claim confidence it lacks**; say when a fix is visibility only.
+**A "broken, always" reading is suspect — 5 instruments failed that way here.**
+*Narrative detail: `TRAPS.md` → "Measurement instruments".*
+
+## Rules worth repeating
+
+* **Execution mode must not gate market data.** Paper skips `mt5.initialize()`, so the data path must call
+  `broker_symbols.ensure_mt5_terminal()` itself or every frame is synthetic. **Never call
+  `mt5.initialize()` on a request path** — no terminal ⇒ GIL held forever.
+* **MT5 times are BROKER-SERVER time, not UTC** — `jarvis/data/broker_time.py`. Probes: `curl --noproxy '*'`.
+* **A frontend reading a key the server never sends renders the empty state on success** (3×). **A refused
+  order is answered with HTTP 200** — decide from the body's `status`, never `res.ok`.
+* **A test can pin a bug, so a green suite is not evidence the bug is gone.** `test_forecast_not_overwritten`
+  asserted the buggy `timestamp = ?` literal; `test_parallel_runner` asserted the old `confidence == 0.50` —
+  both would have gone red *on the fix*. When you fix a defect, grep the suite for the buggy literal.
+* **Back up `jarvis_history.db` with `sqlite3.Connection.backup()`, never `cp`** (WAL + live writer).
+* **`executed_trades.timestamp` is not the entry time** — `database.py:287` overwrote it with the EXIT time
+  (fixed 2026-09-24); **neither column is safe**. `tools/audit_trades.py`. **Shared defect? grep the other front end.**
+* **`curl -s -o /dev/null -w '%{http_code}'` exits 23** — an `&&` chain on it silently skips later steps.
+* **A price must be finite AND `> 0`.** `_is_finite(0.0)` is True; an empty frame gives `bid = 0.0`, from
+  which a **negative** stop passed the last gate.
+* **`fetch_recent_trades` calls `sync_mt5_history` on every read** and stamps `_last_mt5_sync` — so tests get
+  real broker deals, and a test that reads a row through it first gets its own sync throttled to a no-op. Fix
+  at the fixture boundary with `monkeypatch.setattr`, not by guarding production (broke 4 tests).
+* **Unknown R: withhold a recorded quantity, default a hyperparameter.** Bandit `rewards` is in R → leave it;
+  in `update_online` R only weights the gradient → omit the arg (`None` ⇒ +1R). AI6.
+* **Never count a mutation as evidence until it turns something red** — it may be unreachable, and mutations
+  on one file shadow each other. **"Dead" ≠ "unwired"** (AI9's calibration refuses 11 of 16 symbols →
+  opt-in). **No production caller may make a fallback branch the most dangerous code in the file.**
+  **Latent is not a defence** (AI7). **Check the execution mode before the broker call** (A18). Hermeticity
+  needs both ends (AI8). **Detail: `TRAPS.md`.**
+
+## UI / mobile
+
+Detail: **`UI-MOBILE.md`**. Two that bite most: **check which stylesheet a page loads before believing a
+fix landed** (only `dashboard.html` loads `ios_mobile.css`), and **a server-rendered control whose handler
+is defined by a later blocking script is dead on arrival** (reads as *intermittent*).

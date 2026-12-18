@@ -1,0 +1,141 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+!frontend/src/lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv/
+
+# IDE files
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Local runtime data & logs
+logs/
+*.log
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+dashboard.log
+trades_log.db
+jarvis_trade_memory.db
+jarvis.lock
+jarvis_bandit_state.json
+test_bandit_state.json
+active_tunnel_url.txt
+.jarvis_secret_key
+*.secret_key
+.jarvis_admin_pass
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+*.pfx
+system_diagnostics.json
+opportunities.json
+trade_plans.json
+scratch/
+
+# AntiGravity system files
+.system_generated/
+jarvis_online_ml_weights.json
+scratch_*.json
+
+# Historical market data lake
+data/market/
+data/raw/
+data/snapshots/
+data/manifests/
+data/metadata/
+
+# Runtime data in data/ (keep calibrated JSON/manifests in data/models/, keep runtime state untracked)
+data/*.db
+data/*_demo.db
+data/jarvis_users.db
+data/jarvis_live.db
+data/jarvis_loss_cooldown.json
+data/decisions/
+data/advisories/
+data/logs/
+data/forward_tests/
+data/tunnel_known_hosts
+data/news_*_cache.json
+data/*.db-shm
+data/*.db-wal
+# Timestamped snapshots taken before a repair (tools/repair_forecast_column.py).
+# These are binary and local-only; `data/*.db` above does not match them because
+# the suffix is appended, not replaced.
+data/*.db.bak-*
+data/*.backup*
+
+# Derived signal-scan cache (regenerate with tools/scan_signals.py)
+data/signals/
+
+# Trained model binaries. Regenerate with tools/train_meta_labeler.py; the
+# numbers that matter are committed as data/models/meta_labeler_report.json, and
+# jarvis/intelligence/meta_labeler.py self-trains when the .joblib is absent.
+# A 121 KB opaque blob in git buys nothing that the report does not already say.
+data/models/*.joblib
+
+# Per-candidate replay frames from tools/verify_prioritization.py.
+# Regenerable (~29 MB) evidence; the distilled results are committed as
+# reports/prioritization_verification.json instead.
+reports/_prio_frame_*.parquet
+
+# Runtime output of the geometry optimiser (/api/backtest/run). Each job writes
+# one JSON per symbol; regenerable by re-running the job, so not committed.
+reports/optimizer/
+
+# Local scratch space for one-off probes and diagnostics.
+.scratch/
+Python315Libsite-packages/
+
+# Executables
+*.exe
+
+# Single-instance engine locks (jarvis/common/single_instance.py)
+data/.engine_*.lock
+*.stackdump
+data/markets.db
+*.tsbuildinfo
+.claude/worktrees/
+
+
+# Health upgrade (2026-11-27): persisted dashboard alerts and daily DB backups are local runtime data
+data/alerts/
+data/backups/
+data/jarvis_loss_cooldown_*.json
+
+# Weekly revalidation working files (tools/revalidate.py)
+reports/staging/
+data/symbol_conduction/

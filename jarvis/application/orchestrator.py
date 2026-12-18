@@ -1,0 +1,3980 @@
+"""
+HM Algo 2.0 — Master System Orchestrator.
+Coordinates data feeds, multi-symbol radar scans, parallel analyst clusters, risk authorization, MT5 state synchronization, and execution.
+"""
+import os
+import time
+import json
+import logging
+import threading
+import atexit
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone, timedelta
+from dataclasses import replace
+from typing import Callable, Dict, List, Any, Optional, Tuple
+
+from jarvis.application.state_manager import GLOBAL_STATE
+from jarvis.application.radar_sort import radar_sort_key
+from jarvis.application.event_bus import GLOBAL_EVENT_BUS
+from jarvis.market.data_feed import DataFeedEngine
+from jarvis.data.broker_symbols import terminal_live
+from jarvis.market.market_context import MarketContextEngine
+from jarvis.intelligence.regime_engine import MarketRegimeClassifier
+from jarvis.intelligence.opportunity_arbiter import UniversalOpportunityArbiter
+from jarvis.intelligence.auto_style import auto_style_live
+from jarvis.analysts.parallel_runner import ParallelAnalystCluster
+from jarvis.intelligence.decision_engine import DecisionEngine
+from jarvis.risk.risk_engine import RiskEngine
+from jarvis.risk.exposure import is_forward_test
+from jarvis.execution.mt5_client import MT5Client
+from jarvis.execution.state_synchronizer import MT5StateSynchronizer
+from jarvis.execution.execution_engine import ExecutionEngine
+from jarvis.execution.order_manager import OrderManager
+from jarvis.execution.position_monitor import PositionMonitorEngine
+from jarvis.learning.trade_memory import TradeMemory
+from jarvis.learning.online_ml_predictor import OnlineMLPredictor
+from jarvis.learning.strategy_bandit import StrategyBandit
+from jarvis.data.schemas import ExecutionMode, MarketRegime
+from jarvis.data.symbol_registry import is_crypto, loss_tick_value
+from jarvis.data.symbol_registry import resolve as _resolve_sym
+from jarvis.risk.circuit_breaker import CircuitBreaker
+from jarvis.risk.drawdown import DrawdownGuard
+from jarvis.config.settings import verify_execution_mode, practice_floor, consistent_floor, SETTINGS
+from jarvis.config.paths import mode_scoped_db_path
+from jarvis.common.phases import PhaseDone
+from jarvis.market.sessions import SessionEngine
+from jarvis.execution.entry_policy import EntryDecision, evaluate_entry
+from jarvis.intelligence.gate_policy import canonical_gate
+from jarvis.intelligence.opportunity_arbiter import (is_exec_ready as _is_exec_ready,
+                                                     unsoftened_failure_count as _unsoftened_failure_count)
+from jarvis.intelligence.winrate_targeting import load_profiles
+from jarvis.intelligence.llm_controller import AutonomousLLMSystemController
+from jarvis.observability import log_event
+from jarvis.observability.instruments import DECISION_EVALUATIONS, DECISION_LATENCY
+
+logger = logging.getLogger("JARVIS_Orchestrator")
+
+# An order whose outcome is unknown keeps its risk reserved this long (until the
+# broker sync shows the position or proves there is none).
+UNKNOWN_ORDER_HOLD_SEC = 600.0
+
+
+def _obj_sym(obj: Any) -> str:
+    return str(obj.get("symbol", "") if isinstance(obj, dict) else getattr(obj, "symbol", "") or "")
+
+
+def _same_canonical(sym_a: Any, sym_b: Any) -> bool:
+    """True when two broker/internal symbols map to the same canonical instrument."""
+    a = str(sym_a or "").upper().strip()
+    b = str(sym_b or "").upper().strip()
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    try:
+        return str(_resolve_sym(a).canonical).upper() == str(_resolve_sym(b).canonical).upper()
+    except Exception:
+        return a == b
+
+# Styles fastest -> slowest. A faster style's bias younger than the window vetoes a slower
+# style entering the other way.
+def unsplit_rr_block(symbol: str, decision_rr: float) -> Optional[float]:
+    """The R:R an all-or-nothing (single min-lot) book is judged on when it is below the 2R floor,
+    else None. Judged on the target the order will carry (dispatch rewrites the TP to the calibrated
+    live target). A deployable calibrated geometry was validated out of sample, so it is not held to
+    the generic floor, as in TradeGuard. Before 2026-11-24 this printed the decision's RR (e.g. 4.99)
+    while comparing gold's 1.5R target, and silently skipped every gold dispatch."""
+    from jarvis.backtesting.exit_geometry import deployment_refusal, live_target_r
+    fixed = live_target_r(symbol)
+    if fixed and deployment_refusal(symbol) is None:
+        return None
+    judged = float(fixed or decision_rr or 0.0)
+    return judged if judged < 2.00 else None
+
+
+# profile.score_col -> the decision attribute signal_scan recorded under that column
+_NEVER_FILLED_SQL = " AND NOT (closed_at IS NOT NULL AND exit_price IS NULL AND realized_pnl IS NULL)"
+# A stale frame whose symbol has had no quote for this long is a market not trading (holiday).
+NO_QUOTES_CLOSED_SEC = 600.0
+from jarvis.intelligence.score_attrs import CALIBRATED_SCORE_ATTR as _CALIBRATED_SCORE_ATTR  # noqa: E402
+STYLE_SPEED = {"SCALP": 0, "DAY_TRADING": 1, "INTRADAY": 1, "DAY": 1, "SWING": 2, "H4_SWING": 3, "D1_SWING": 4}
+STYLE_CONFLICT_WINDOW_SEC = 600.0
+
+
+HTF_CONSENSUS_MIN = 2  # slower styles that must agree before they outrank a faster one
+
+
+def faster_style_conflict(biases: Dict[str, tuple], style: str, bias: Optional[str], now: float) -> str:
+    """'' when the entry fits the timeframe hierarchy, else a reason string.
+
+    Top-down: higher timeframes set direction, lower ones time the entry.
+    - >= HTF_CONSENSUS_MIN slower styles against the entry (and outnumbering those
+      with it) block it: no counter-trend entries against the master direction.
+    - A faster style's fresh opposite read blocks (BTCUSD #995648912) unless
+      >= HTF_CONSENSUS_MIN other styles slower than it agree with the entry; then its
+      read is the pullback being entered, not a reversal."""
+    rank = STYLE_SPEED.get((style or "").upper())
+    if rank is None or bias not in ("BUY", "SELL"):
+        return ""
+    # A vote is (bias, ts) or (bias, ts, actionable). Only an actionable (EXECUTE) read of a
+    # faster style can block: a faster WAIT is not a trade and re-votes every ~12s, which
+    # deadlocked XAUUSD (2026-11-19: 108 authorized H4 SELLs vetoed by a SCALP BUY WAIT).
+    fresh, actionable = {}, set()
+    for o, vote in biases.items():
+        b, ts = vote[0], vote[1]
+        if o in STYLE_SPEED and o != style and b in ("BUY", "SELL") and now - ts <= STYLE_CONFLICT_WINDOW_SEC:
+            fresh[o] = b
+            if len(vote) < 3 or vote[2]:
+                actionable.add(o)
+    slower_with = [o for o, b in fresh.items() if STYLE_SPEED[o] > rank and b == bias]
+    slower_against = [o for o, b in fresh.items() if STYLE_SPEED[o] > rank and b != bias]
+    if len(slower_against) >= HTF_CONSENSUS_MIN and len(slower_against) > len(slower_with):
+        return f"higher timeframes {','.join(sorted(slower_against))} resolved against {bias}; {style} {bias} blocked"
+    for other, b in fresh.items():
+        if STYLE_SPEED[other] < rank and b != bias and other in actionable:
+            backing = [o for o, ob in fresh.items() if STYLE_SPEED[o] > STYLE_SPEED[other] and ob == bias]
+            if len(backing) < HTF_CONSENSUS_MIN:
+                return f"{other} engine resolved {b} {int(now - biases[other][1])}s ago; {style} {bias} blocked"
+    return ""
+
+# ── Shared scan pool ────────────────────────────────────────────────────────
+# `scan_all_modes` used to build a fresh ThreadPoolExecutor on every call
+# (`max(4, min(32, len(tasks)))` workers), so every radar tick paid pool-creation
+# cost and the live loop and the read-only preview endpoint could not share
+# threads. One process-wide pool is enough: the work submitted is unchanged,
+# only the pool's lifetime moves. `max_workers=16` bounds thread count well under
+# the OS limit. `wait=False` at exit so a worker wedged in a native broker call
+# cannot hold interpreter shutdown open — the broker lock already bounds that
+# wait on its own.
+_executor = ThreadPoolExecutor(max_workers=16, thread_name_prefix="jarvis-scan")
+atexit.register(_executor.shutdown, wait=False)
+
+
+# Waiting reasons that are hard refusals, not "not yet" waits: the arbiter must not
+# promote a WAIT that carries one (scalp Cost Friction / quality floor), nor one
+# below the most lenient CONFIDENCE_GATE floor (0.45).
+_HARD_WAIT_MARKERS = ("current friction", "quality threshold")
+_CONFIDENCE_FLOOR = 0.45
+
+
+def _rollover_cutoff_active(now: datetime) -> bool:
+    """The rollover-flatten rule is enforced and the 17:00 New York rollover is within the entry cutoff."""
+    from jarvis.market.sessions import minutes_to_rollover, ROLLOVER_ENTRY_CUTOFF_MIN
+    if str(getattr(SETTINGS.monitor_layers, "rollover_flatten", "off")).lower() != "enforce":
+        return False
+    return minutes_to_rollover(now) <= ROLLOVER_ENTRY_CUTOFF_MIN
+
+
+def _news_pre_min() -> int:
+    from jarvis.market.news import NEWS_BLACKOUT_PRE_MIN
+    return NEWS_BLACKOUT_PRE_MIN
+
+
+def _news_post_min() -> int:
+    from jarvis.market.news import NEWS_BLACKOUT_POST_MIN
+    return NEWS_BLACKOUT_POST_MIN
+
+
+def _promotion_hole(decision: Any, d_action: str, floor: float = _CONFIDENCE_FLOOR) -> str:
+    """Reason a promoted WAIT must not dispatch, or '' when the promotion is clean."""
+    if d_action != "WAIT" or decision is None:
+        return ""
+    for w in getattr(decision, "waiting_reasons", None) or []:
+        if any(m in str(w).lower() for m in _HARD_WAIT_MARKERS):
+            return str(w)
+    conf = getattr(decision, "model_confidence", None)
+    if isinstance(conf, (int, float)) and conf < floor:
+        return f"CONFIDENCE_GATE: {conf:.2f} < {floor:.2f}"
+    return ""
+
+
+def _elite_bypass_allowed(symbol: str, entry_dec: Any) -> bool:
+    """The ai>=80 'elite' override of a calibrated-entry refusal (gates.elite_bypass_enabled).
+
+    Off by default until validated. Even when on it never overrides a regime the
+    learned policy disabled, and only for a symbol the deployment gate accepts.
+    """
+    try:
+        from jarvis.config.settings import SETTINGS
+        if not SETTINGS.gates.elite_bypass_enabled:
+            return False
+        # Only a finite score below the threshold is eligible. Never
+        # override capital checks, invalid data or a failed OOS evaluation.
+        if not str(getattr(entry_dec, "reason", "")).startswith("score "):
+            return False
+        from jarvis.backtesting.exit_geometry import deployment_refusal
+        return deployment_refusal(symbol) is None
+    except Exception:
+        return False
+
+
+class JarvisOrchestrator:
+    def __init__(
+        self,
+        symbols: Optional[List[str]] = None,
+        mode: Optional[str] = None,
+        magic_number: Optional[int] = None,
+        trade_style: str = "ALL"
+    ):
+
+        # The configured universe is the real one. `allowed_symbols` in
+        # config/settings.json (and JARVIS_SYMBOLS) was parsed into
+        # `SETTINGS.trading.symbols` but nothing ever read it, so narrowing the
+        # universe in config silently did nothing and all 13 hardcoded symbols
+        # below kept being scanned and traded.
+        _hardcoded = [
+            "XAUUSD", "BTCUSD", "ETHUSD", "SOLUSD",
+            "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCHF",
+            "US500", "NAS100", "US30", "WTI"
+        ]
+        try:
+            _configured = [str(s).strip().upper() for s in (SETTINGS.trading.symbols or []) if str(s).strip()]
+        except Exception:
+            _configured = []
+        if symbols:
+            self.symbols = list(symbols)
+        else:
+            self.symbols = _configured or _hardcoded
+            if _configured and set(_configured) != set(_hardcoded):
+                logger.warning(
+                    "Symbol universe comes from config (%d): %s. The previously "
+                    "hardcoded list had %d (%s). Add any you still want to "
+                    "trading.allowed_symbols in config/settings.json.",
+                    len(_configured), ", ".join(_configured),
+                    len(_hardcoded), ", ".join(_hardcoded),
+                )
+        self.mode = verify_execution_mode(mode)
+        self.trade_style = trade_style
+        self._no_quote_logged: set = set()
+        logger.info(f"JarvisOrchestrator initialized in [{self.mode.upper()}] mode.")
+
+        self.state_manager = GLOBAL_STATE
+        self.state_manager.set_execution_mode(ExecutionMode(self.mode.upper()))
+        self.state_manager.set_trade_style(self.trade_style)  # UI shows the style the engine actually runs
+        self.event_bus = GLOBAL_EVENT_BUS
+
+        # Learning governance (2026-11-16): live trading uses the FROZEN active
+        # version of each learned model; the shadow copies keep learning from every
+        # close and replace the active one only via tools/promote_model.py.
+        from jarvis.config.paths import resolve_db_path
+        from jarvis.learning import model_registry
+        _ml_seed = OnlineMLPredictor._resolve_model_path("jarvis_online_ml_weights.json")
+        _bandit_seed = resolve_db_path("jarvis_bandit_state.json")
+        self.ml_predictor = OnlineMLPredictor(
+            model_file=model_registry.active_path("online_ml", _ml_seed) or _ml_seed)
+        self.strategy_bandit = StrategyBandit(
+            state_file=model_registry.active_path("strategy_bandit", _bandit_seed) or _bandit_seed)
+        self.ml_predictor_shadow = OnlineMLPredictor()
+        self.strategy_bandit_shadow = StrategyBandit()
+        self.risk_engine = RiskEngine(mode=self.mode)
+        # Share the exact same CircuitBreaker and DrawdownGuard instances with RiskEngine
+        # so pause states, consecutive loss counts, and drawdown limits stay 100% in sync.
+        self.circuit_breaker = self.risk_engine.circuit_breaker
+        self.drawdown_guard = self.risk_engine.drawdown_guard
+        # A tripped breaker must survive a restart. Do NOT reset here: a process
+        # bounce would erase the loss-streak lockout. Use CircuitBreaker.reset()
+        # explicitly (or JARVIS_RESET_CIRCUIT_BREAKER=1) after operator review.
+        self._pending_features = {}
+        # Pending limit/stop orders are NOT trades yet. Their journal payload is
+        # held here and only written to `trade_records` when POSITION_OPENED
+        # confirms a fill; otherwise a cancelled limit leaves a permanent
+        # NULL-PnL "trade" that pollutes win rate, learning and history.
+        self._pending_trade_memory: Dict[int, Dict[str, Any]] = {}
+
+        # ── In-process execution guard ─────────────────────────────────────
+        # Tracks symbols currently being executed to prevent race-condition
+        # multi-fires before MT5StateSynchronizer (1 s lag) can catch up.
+        self._execution_in_progress: set = set()
+        # When each lock was CLAIMED: the watchdog ages locks by this, not by the
+        # previous execution (which is old for almost every new order).
+        self._execution_claimed_at: dict = {}
+        self._execution_lock = threading.Lock()
+        # Per-symbol last-execution timestamp for 10-min same-symbol cooldown
+        self._last_execution_time: Dict[str, float] = {}
+        self._SAME_SYMBOL_COOLDOWN_SEC = 600  # 10 minutes default
+        # Latest resolved bias per symbol per style: {sym: {style: (bias, epoch)}}, for the
+        # timeframe-conflict backstop.
+        self._style_bias: Dict[str, Dict[str, tuple]] = {}
+        # One M1-to-D1 read per symbol, shared by every style for a minute (market/mtf_ladder.py).
+        from jarvis.common.bounded_cache import BoundedTTLCache
+        self._ladder_cache = BoundedTTLCache(max_entries=64, ttl_sec=60.0)
+        self._ladder_against: Dict[Any, float] = {}  # (symbol, side) -> last "against" read (mtf_ladder.hold_veto)
+        # Symbols the broker does not offer are refused every cycle; log the
+        # reason once per symbol/style rather than on every scan.
+        self._unusable_warned: set = set()
+
+        # Out-of-sample calibrated profiles, loaded on first use and then held.
+        # ``None`` means "not loaded yet"; ``{}`` means "loaded, and there are
+        # none". The distinction matters: a missing file must be reported once,
+        # not re-checked and re-logged on every scan of every symbol.
+        self._wr_profiles: Optional[Dict[str, Any]] = None
+
+        # Per-symbol regime tracking to eliminate cross-symbol contamination and race conditions
+        self._regime_state: Dict[str, Dict[str, Any]] = {}
+        self._regime_state_lock = threading.Lock()
+        self._style_bias_lock = threading.Lock()
+
+        self.event_bus.subscribe('trade_closed', self._on_trade_closed)
+        self.event_bus.subscribe('POSITION_OPENED', self._on_position_opened)
+        self.event_bus.subscribe('PENDING_ORDER_CANCELLED', lambda d: self._discard_pending_intent((d or {}).get("ticket")))
+
+        # `auto_init=False`: connecting in the constructor is what stops the
+        # platform from serving. Measured on `HM_start.py live` with the terminal
+        # down — `py-spy dump` put MainThread here, in
+        # `MT5Client.__init__ -> init_connection -> TimeoutGuard.run_sync`,
+        # waiting on a guard thread that was itself stuck inside
+        # `mt5.initialize()`. That call blocks in native code HOLDING THE GIL, so
+        # the guard could not even be scheduled to time out, and the main thread
+        # never reached `run_web_server`. Nothing needs the eager call: every
+        # operation goes through `_reconnect_if_needed()`, which connects on
+        # first use. Constructing without connecting means the web server binds
+        # even when the broker is unreachable — which is exactly when an operator
+        # needs the UI.
+        self.mt5_client = MT5Client(
+            magic_number=SETTINGS.trading.magic_number if magic_number is None else magic_number,
+            mode=self.mode, auto_init=False)
+        self.data_feed = DataFeedEngine(self.mt5_client)
+        # Research forward tests that have not cleared an out-of-sample bar are OFF by default
+        # (forward_tests.legacy_leads). On a $449 account their 0.33%-risk min-lot orders are a drag,
+        # and they can occupy the slots the accepted gold-session edge needs. The switches are kept
+        # so the operator can re-enable the research book deliberately.
+        self.forward_test = None
+        self.research_leads = []
+        _legacy = bool(getattr(SETTINGS.forward_tests, "legacy_leads", False))
+        if _legacy:
+            # Demo-only forward test of the ETHUSD Donchian H4 ensemble (research rank 1).
+            from jarvis.forward_tests.donchian_eth_h4 import DonchianForwardTest
+            self.forward_test = DonchianForwardTest(self)
+            # Demo-only forward tests of the three 2026-11-17 research leads (jarvis/forward_tests/research_leads.py).
+            from jarvis.forward_tests.research_leads import build_all as _build_research_leads
+            self.research_leads = _build_research_leads(self)
+            # Demo-only trend router: the 11 components that passed the edge tests (forward_tests/trend_router.py).
+            from jarvis.forward_tests.trend_router import build as _build_trend_router
+            self.research_leads += _build_trend_router(self)
+            # Demo-only session leads (ORB / anchored VWAP); empty until research clears them (session_leads.py).
+            from jarvis.forward_tests.session_leads import build as _build_session_leads
+            self.research_leads += _build_session_leads(self)
+            # Demo-only probation run of KN-Adaptive on GBPUSD H4 (reports/KN_ADAPTIVE_RESEARCH_2026-11-24.md).
+            from jarvis.forward_tests.kn_adaptive import build as _build_kn
+            self.research_leads += _build_kn(self)
+        # The strategy modules (index dip-buy, gold Asia, index IBS, USDJPY carry), each run in its
+        # forward_tests.modes mode (off/shadow/real/auto) with a kill switch: jarvis/forward_tests/modes.py.
+        from jarvis.forward_tests.modes import build_all as _build_modules
+        self.research_leads += _build_modules(self)
+        if getattr(SETTINGS.forward_tests, "sol_h4_trend", False):
+            from jarvis.forward_tests.solusd_h4_trend import build as _build_sol_h4
+            self.research_leads += _build_sol_h4(self)
+        self.context_engine = MarketContextEngine()
+        self.regime_classifier = MarketRegimeClassifier()
+        self.analyst_cluster = ParallelAnalystCluster()
+        self.decision_engine = DecisionEngine(ml_predictor=self.ml_predictor, strategy_bandit=self.strategy_bandit)
+        self.decision_engine.execution_mode = self.mode
+        self.opportunity_arbiter = UniversalOpportunityArbiter(
+            ml_predictor=self.ml_predictor,
+            bandit=self.strategy_bandit,
+            self_learning=getattr(self.decision_engine, "self_learning", None)
+        )
+        self.order_manager = OrderManager(self.mt5_client)
+        self.execution_engine = ExecutionEngine(self.mt5_client, self.state_manager)
+        self.trade_memory = TradeMemory()
+        self._refit_confidence_curve()
+        # Trade Style AUTO: per-symbol style/strategy pick + news verdict, refreshed each sweep.
+        from jarvis.intelligence.auto_style import AutoStyleSelector
+        self.auto_selector = AutoStyleSelector(self.trade_memory, execution_mode=self.mode)
+        self._auto_decisions: Dict[str, Dict[str, Any]] = {}
+        self.llm_controller = AutonomousLLMSystemController(state_manager=self.state_manager)
+
+        self.state_synchronizer = MT5StateSynchronizer(self.mt5_client, self.state_manager, self.event_bus)
+        self.position_monitor = PositionMonitorEngine(
+            self.mt5_client, self.data_feed, self.context_engine, self.state_manager, self.event_bus,
+            ml_predictor=self.ml_predictor,
+            manual_mode=os.environ.get("JARVIS_MANUAL_MANAGEMENT_MODE", "AUTO_PILOT")
+        )
+        self._running = False
+        self._main_thread: Optional[threading.Thread] = None
+        self._watchdog_thread: Optional[threading.Thread] = None
+        self._last_heartbeat: float = time.time()
+        self._started_at: float = self._last_heartbeat
+        # First system-monitor pass one interval after start: at t=0 the position
+        # monitor has not ticked yet, which raised a false "not ticking" CRITICAL.
+        self._last_monitor_at: float = self._started_at
+        self.monitor_state: Dict[str, Any] = {}
+
+    def apply_execution_mode(self, new_mode: str) -> Dict[str, Any]:
+        """Switch execution mode AND rebuild all mode-scoped risk state.
+
+        The API used to flip ``state_manager`` and ``mt5_client.mode`` only. The
+        circuit breaker and drawdown guard had already been constructed against
+        the OLD mode's database, so a runtime switch kept enforcing the wrong
+        baselines (and persisted the new mode's events into the old mode's file).
+        A mode change now rebuilds the risk engine or is refused.
+        """
+        from jarvis.config.settings import verify_execution_mode
+        target = verify_execution_mode(new_mode)
+        if target == self.mode:
+            self.mt5_client.mode = target
+            self.state_manager.set_execution_mode(ExecutionMode(target.upper()))
+            return {"status": "SUCCESS", "mode": target, "changed": False}
+
+        # Switching risk state under live exposure would leave open positions
+        # monitored by limits from a different mode's file.
+        try:
+            open_positions = self.mt5_client.get_open_positions() or []
+            if not open_positions and getattr(self.mt5_client, "last_positions_ok", True) is False:
+                raise RuntimeError("broker positions read failed")
+        except Exception as exc:
+            return {
+                "status": "FAILED",
+                "error": f"Cannot verify open positions before a mode switch: {exc}",
+            }
+        if open_positions:
+            return {
+                "status": "FAILED",
+                "error": (
+                    f"Cannot change execution mode with {len(open_positions)} open "
+                    "position(s); close them first."
+                ),
+            }
+
+        previous = self.mode
+        self.mode = target
+        self.mt5_client.mode = target
+        if getattr(self, "decision_engine", None) is not None:
+            self.decision_engine.execution_mode = target
+        self.risk_engine = RiskEngine(mode=target)
+        self.circuit_breaker = self.risk_engine.circuit_breaker
+        self.drawdown_guard = self.risk_engine.drawdown_guard
+        self.state_manager.set_execution_mode(ExecutionMode(target.upper()))
+        logger.warning(
+            "Execution mode changed %s -> %s; risk state rebuilt for the new mode.",
+            previous.upper(), target.upper(),
+        )
+        return {
+            "status": "SUCCESS",
+            "mode": target,
+            "previous_mode": previous,
+            "changed": True,
+        }
+
+    def _is_news_blackout(self, symbol: str, now: datetime) -> bool:
+        """Entry news blackout; see ``jarvis.market.news.is_entry_blackout`` (fails closed)."""
+        from jarvis.market.news import is_entry_blackout
+        return is_entry_blackout(symbol, now)
+
+    def _get_same_symbol_cooldown(self, style: str = "SWING") -> float:
+        st = str(style or "SWING").upper()
+        if "SCALP" in st:
+            return 120.0   # 2 minutes for scalp trades
+        elif any(k in st for k in ("DAY", "INTRADAY")):
+            return 240.0   # 4 minutes for day trades
+        elif "D1" in st or "DAILY" in st:
+            return 1800.0  # 30 minutes for D1 macro swing trades
+        elif "H4" in st:
+            return 900.0   # 15 minutes for H4 swing trades
+        return 600.0       # 10 minutes for swing trades
+
+    def _reconcile_positions_closed_while_down(self) -> None:
+        """Close out journal positions that the broker closed while we were off.
+
+        The synchronizer only detects a close by DIFFING two in-memory snapshots,
+        and both are empty at boot. A trade that hit its stop during a restart
+        therefore never emitted ``POSITION_CLOSED``: the journal row stayed open
+        forever, the learning loop never saw the outcome, and the circuit breaker
+        never counted the loss. On startup we seed the synchronizer from the live
+        book and close any remaining open journal row from its deal history.
+
+        Only the broker's own deals are used to measure P&L. If the history is
+        unavailable the row is left open and logged — inventing a number here
+        would be worse than an unresolved row.
+        """
+        if getattr(self, "mode", "paper") == "paper":
+            # Paper positions live in memory and do not survive a restart; there
+            # is no broker history to reconcile them against.
+            return
+        client = getattr(self, "mt5_client", None)
+        if client is None or not hasattr(client, "get_open_positions"):
+            return
+        try:
+            positions = client.get_open_positions() or []
+        except Exception as exc:
+            logger.error("Startup reconciliation could not read broker positions: %s", exc)
+            return
+
+        open_tickets = set()
+        volumes = {}
+        for p in positions:
+            try:
+                open_tickets.add(int(p.ticket))
+                volumes[int(p.ticket)] = float(getattr(p, "volume", 0.0) or 0.0)
+            except (TypeError, ValueError, AttributeError):
+                continue
+
+        # Seed the diff baseline so the first sync pass does not report every
+        # existing position as newly opened.
+        sync = getattr(self, "state_synchronizer", None)
+        if sync is not None:
+            try:
+                sync._last_position_tickets = set(open_tickets)
+                sync._last_position_volumes = dict(volumes)
+            except Exception:
+                pass
+
+        memory = getattr(self, "trade_memory", None)
+        if memory is None:
+            return
+        try:
+            rows = memory.fetch_all_trades() or []
+        except Exception as exc:
+            logger.error("Startup reconciliation could not read the trade journal: %s", exc)
+            return
+
+        stale = []
+        for row in rows:
+            if row.get("exit_price") is not None or row.get("pnl") is not None:
+                continue
+            try:
+                ticket = int(row.get("ticket"))
+            except (TypeError, ValueError):
+                continue
+            if ticket not in open_tickets:
+                stale.append((ticket, row))
+        if not stale:
+            return
+
+        try:
+            import MetaTrader5 as mt5
+        except Exception as exc:
+            logger.warning(
+                "Startup reconciliation: %d journal row(s) look closed at the broker "
+                "but MetaTrader5 is unavailable (%s); leaving them open.",
+                len(stale), exc,
+            )
+            return
+
+        account = None
+        try:
+            account = client.get_account_snapshot()
+        except Exception:
+            account = None
+        equity = float(getattr(account, "equity", 0.0) or 0.0)
+        balance = float(getattr(account, "balance", equity) or equity)
+
+        def _deals_for(ticket: int, row: dict) -> list:
+            # Legacy rows store the ORDER ticket, not the position id; resolve it
+            # through the order history before giving up.
+            ids = [ticket]
+            try:
+                if row.get("position_id"):
+                    ids.insert(0, int(row["position_id"]))
+            except (TypeError, ValueError):
+                pass
+            for pid in dict.fromkeys(ids):
+                deals = mt5.history_deals_get(position=pid) or []
+                if deals:
+                    return list(deals)
+            orders_get = getattr(mt5, "history_orders_get", None)
+            for o in (orders_get(ticket=ticket) if orders_get else None) or []:
+                pid = int(getattr(o, "position_id", 0) or 0)
+                if pid and pid not in ids:
+                    deals = mt5.history_deals_get(position=pid) or []
+                    if deals:
+                        return list(deals)
+            return []
+
+        reconciled = 0
+        unresolved = []
+        for ticket, row in stale:
+            try:
+                lock = getattr(client, "_shared_lock", None)
+                if lock is not None:
+                    with lock:
+                        deals = _deals_for(ticket, row)
+                else:
+                    deals = _deals_for(ticket, row)
+                if not deals:
+                    unresolved.append(ticket)
+                    continue
+                total_pnl = sum(
+                    float(getattr(d, "profit", 0.0) or 0.0)
+                    + float(getattr(d, "swap", 0.0) or 0.0)
+                    + float(getattr(d, "commission", 0.0) or 0.0)
+                    for d in deals
+                )
+                exit_deals = [d for d in deals if int(getattr(d, "entry", 0) or 0) in (1, 3)]
+                exit_price = float(getattr((exit_deals or deals)[-1], "price", 0.0) or 0.0)
+                self._on_trade_closed({
+                    "ticket": ticket,
+                    "symbol": row.get("symbol") or getattr(deals[0], "symbol", ""),
+                    "type": row.get("type") or row.get("action") or "BUY",
+                    "pnl": total_pnl,
+                    "exit_price": exit_price,
+                    "equity": equity,
+                    "balance": balance,
+                    "source": "startup_reconciliation",
+                })
+                reconciled += 1
+                logger.warning(
+                    "Startup reconciliation: journal row #%s closed at the broker while "
+                    "we were down; recorded PnL $%.2f at %.5f.", ticket, total_pnl, exit_price,
+                )
+            except Exception as exc:
+                logger.error("Startup reconciliation failed for ticket #%s: %s", ticket, exc)
+
+        if reconciled:
+            logger.warning("Startup reconciliation recovered %d trade(s) closed during downtime.", reconciled)
+        if unresolved:
+            # One line, not one per row: these tickets are outside this account's deal
+            # history (other account, or pre-history) and repeat on every start.
+            logger.warning(
+                "Startup reconciliation: %d journal row(s) not open at the broker and with no "
+                "deal history; left unresolved (e.g. #%s).", len(unresolved),
+                ", #".join(str(t) for t in unresolved[:5]),
+            )
+
+    def start(self):
+        """Starts the full HM Algo 2.0 engine, background workers, and watchdog supervisor."""
+        if not self._running:
+            self._running = True
+            self.state_manager.set_orchestrator_running(True)
+            self._started_at = time.time()
+            # Dashboard alert delivery: alerts (and acknowledgements) survive restarts.
+            try:
+                from jarvis.config.paths import DATA_DIR
+                from jarvis.observability.alerting import ALERT_MANAGER
+                ALERT_MANAGER.enable_persistence(os.path.join(DATA_DIR, "alerts"))
+            except Exception as exc:  # noqa: BLE001 - alerts never block the engine
+                logger.warning("Alert persistence unavailable: %s", exc)
+            # Reconcile BEFORE the synchronizer thread starts: its in-memory
+            # "last seen" set is empty at boot, so on the first pass every open
+            # position looks newly opened and every position that closed while
+            # the process was down is invisible (absent from both sets) and its
+            # journal row stays open forever. Seeding it from the broker plus a
+            # deal-history pass fixes both.
+            self._reconcile_positions_closed_while_down()
+            self.state_synchronizer.start()
+            self.position_monitor.start()
+            self._main_thread = threading.Thread(target=self._orchestration_loop, daemon=True, name="jarvis_orchestrator")
+            self._main_thread.start()
+            self._watchdog_thread = threading.Thread(target=self._watchdog_loop, daemon=True, name="jarvis_watchdog")
+            self._watchdog_thread.start()
+            logger.info("HM Algo 2.0 Orchestrator and Watchdog started.")
+
+    @staticmethod
+    def _journal_skip(symbol: str, style: str, reason: str) -> None:
+        from jarvis.observability import decision_journal
+        decision_journal.record({"symbol": symbol, "trade_style": style, "decision": None,
+                                 "authorized": False, "auth_reason": reason})
+
+    def _release_stale_execution_locks(self, now: float) -> list:
+        """Free execution locks CLAIMED more than 60 s ago (a hung dispatch)."""
+        with self._execution_lock:
+            stale = [s for s in self._execution_in_progress
+                     if (now - self._execution_claimed_at.get(s, 0.0)) > 60.0]
+            for sym in stale:
+                logger.warning(f"Watchdog auto-releasing stale execution lock for {sym}.")
+                self._execution_in_progress.discard(sym)
+        return stale
+
+    # ── Watchdog scheduling and self-healing (2026-11-27 health upgrade) ────
+    def _due(self, job: str, every: float, now: float) -> bool:
+        """Monotonic job schedule. The old `int(now) % N < 10` windows were skipped whenever a
+        watchdog pass ran long, because the loop is 10 s of sleep plus the work."""
+        last = self.__dict__.setdefault("_job_last", {})
+        if now - last.get(job, 0.0) >= every:
+            last[job] = now
+            return True
+        return False
+
+    def _heal_threads(self, now: float) -> list:
+        """Restart a dead position monitor, state synchroniser or orchestration loop through their
+        own start paths, at most `monitor.thread_restarts_per_hour` times each, with an alert.
+        A thread that is alive but stuck cannot be killed in Python; the monitor reports it."""
+        from jarvis.observability.alerting import AlertSeverity, dispatch_alert
+        if not self._running:
+            return []
+        cap = int(getattr(SETTINGS.monitor, "thread_restarts_per_hour", 5))
+        hist = self.__dict__.setdefault("_thread_restarts", {})
+        healed = []
+
+        def _restart(name, start):
+            times = [t for t in hist.get(name, []) if now - t < 3600.0]
+            if len(times) >= cap:
+                dispatch_alert(title=f"Self-heal: {name} restart cap reached",
+                               message=f"{name} died {len(times)} times in the last hour; not restarting again. "
+                                       "Investigate the logs and restart the engine.",
+                               severity=AlertSeverity.CRITICAL, source="Watchdog",
+                               event_key=f"heal_cap_{name}", debounce_seconds=3600.0)
+                return
+            start()
+            hist[name] = times + [now]
+            healed.append(name)
+            logger.error("Self-heal: %s thread was dead; restarted (%d in the last hour).", name, len(hist[name]))
+            dispatch_alert(title=f"Self-heal: restarted {name}", message=f"{name} thread was dead and was restarted.",
+                           severity=AlertSeverity.CRITICAL, source="Watchdog",
+                           event_key=f"heal_{name}_{int(now)}", debounce_seconds=0.0)
+
+        for name, worker in (("position_monitor", getattr(self, "position_monitor", None)),
+                             ("state_synchronizer", getattr(self, "state_synchronizer", None))):
+            th = getattr(worker, "_thread", None)
+            if worker is not None and getattr(worker, "_running", False) and th is not None and not th.is_alive():
+                def _start(w=worker):
+                    w._running = False
+                    w.start()
+                _restart(name, _start)
+        main = getattr(self, "_main_thread", None)
+        if main is not None and not main.is_alive():
+            def _start_main():
+                self._main_thread = threading.Thread(target=self._orchestration_loop, daemon=True,
+                                                     name="jarvis_orchestrator")
+                self._main_thread.start()
+            _restart("orchestration_loop", _start_main)
+        return healed
+
+    def _maybe_maintenance(self, now: float) -> None:
+        """Once per UTC day, 10 min after start, run housekeeping in its own thread (never inline:
+        a backup or gzip must not stall stale-lock release or the monitor)."""
+        day = time.strftime("%Y%m%d", time.gmtime(now))
+        if day == getattr(self, "_maintenance_day", None) or now - float(getattr(self, "_started_at", now)) < 600.0:
+            return
+        if getattr(self, "_maintenance_thread", None) is not None and self._maintenance_thread.is_alive():
+            return
+        self._maintenance_day = day
+
+        def _run():
+            from jarvis.config.paths import DATA_DIR
+            from jarvis.observability import maintenance
+            from jarvis.observability.alerting import AlertSeverity, dispatch_alert
+            rep = maintenance.run_daily(DATA_DIR, SETTINGS.monitor, now)
+            self.last_maintenance = rep
+            freed = sum(int((rep.get(k) or {}).get("freed_bytes", 0)) for k in maintenance.JOURNAL_DIRS)
+            logger.info("Maintenance: %s; freed %.1f MB; backups %s; errors %s", day, freed / 1e6,
+                        [b.get("backup") for b in rep.get("backups", [])], rep.get("errors"))
+            if rep.get("errors") or rep.get("corrupt"):
+                dispatch_alert(title="Maintenance: problems found",
+                               message=f"corrupt={rep.get('corrupt')} errors={rep.get('errors')}",
+                               severity=AlertSeverity.CRITICAL if rep.get("corrupt") else AlertSeverity.WARNING,
+                               source="Maintenance", event_key=f"maintenance_{day}", debounce_seconds=0.0)
+
+        self._maintenance_thread = threading.Thread(target=_run, daemon=True, name="jarvis_maintenance")
+        self._maintenance_thread.start()
+
+    def _monitor_extras(self, now: float) -> Dict[str, Any]:
+        """The 2026-11-27 checks: each input gathered defensively so one broken source never hides
+        the rest. Pure check functions live in system_monitor."""
+        from jarvis.observability import system_monitor as _sm
+        from jarvis.observability.instruments import MT5_RATES_FETCHES, NEWS_CALENDAR_SERVED
+        cfg, span = SETTINGS.monitor, float(SETTINGS.monitor.window_s)
+        out: Dict[str, Any] = {}
+
+        def _safe(name, fn):
+            try:
+                out[name] = fn()
+            except Exception as exc:  # noqa: BLE001
+                out[name] = {"status": _sm.WARN, "detail": f"check unavailable: {type(exc).__name__}: {exc}"}
+
+        _safe("state_sync", lambda: _sm.check_state_sync(
+            now, getattr(self.state_synchronizer, "last_sync_ok_at", None), cfg))
+        _safe("symbol_feeds", lambda: _sm.check_symbol_feeds(self.data_feed.symbol_health(), cfg))
+
+        _safe("exit_quality", lambda: _sm.check_exit_quality(*self._exit_quality_inputs()))
+
+        def _evidence_status():
+            from jarvis.learning import evidence as _ev
+            return _sm.check_evidence(_ev.status())
+        _safe("evidence", _evidence_status)
+
+        def _synthetic():
+            by = _sm.counter_by(MT5_RATES_FETCHES, "source")
+            return _sm.check_share("synthetic bars", now, sum(v for k, v in by.items() if k != "live_mt5"),
+                                   sum(by.values()), cfg.synthetic_share_warn, span)
+        _safe("synthetic_bars", _synthetic)
+
+        def _news():
+            by = _sm.counter_by(NEWS_CALENDAR_SERVED, "origin")
+            return _sm.check_share("synthetic news calendar", now, by.get("synthetic", 0.0), sum(by.values()),
+                                   cfg.news_synthetic_share_warn, span, min_events=5)
+        _safe("news_calendar", _news)
+
+        def _timeouts():
+            from jarvis.common.timeout_guard import TimeoutGuard
+            return _sm.check_timeouts(TimeoutGuard.health())
+        _safe("timeouts", _timeouts)
+
+        def _tail():
+            from jarvis.risk import tail_risk as _tr
+            acct = getattr(self.state_manager, "account", None)
+            tail = _tr.book_tail_risk(list(getattr(self.state_manager, "positions", None) or []),
+                                      _tr.from_feed(self.data_feed), float(getattr(acct, "equity", 0.0) or 0.0))
+            return _sm.check_tail_risk(tail, float(SETTINGS.risk.max_daily_loss_pct), float(SETTINGS.risk.max_drawdown_pct))
+        _safe("tail_risk", _tail)
+
+        def _guards():
+            acct = getattr(self.state_manager, "account", None)
+            eq, bal = float(getattr(acct, "equity", 0.0) or 0.0), float(getattr(acct, "balance", 0.0) or 0.0)
+            dd = self.drawdown_guard.check_limits(eq, bal) if eq > 0 else {"breaches": []}
+            cb = self.circuit_breaker.check_status()
+            lc = getattr(self.risk_engine, "loss_cooldown", None)
+            peak = float(getattr(lc, "peak_equity", 0.0) or getattr(self.drawdown_guard, "peak_equity", 0.0) or 0.0)
+            return _sm.check_risk_guards("; ".join(dd.get("breaches") or []) or None,
+                                         cb.get("reason") if cb.get("active") else None,
+                                         float(getattr(lc, "daily_pnl", 0.0) or 0.0), peak)
+        _safe("risk_guards", _guards)
+
+        def _overrides():
+            from jarvis.backtesting import exit_geometry as _eg
+            rows = []
+            for o in getattr(SETTINGS.gates, "deployment_overrides", None) or []:
+                st = _eg._norm_style(o.get("style"))
+                n, r = _eg._live_style_r(o.get("symbol"), st, str(o.get("since") or "1970-01-01"))
+                stop_n, stop_r = int(o.get("stop_after_trades", 30) or 30), float(o.get("stop_below_r", -0.10))
+                rows.append({"symbol": o.get("symbol"), "style": st, "n": n, "r": round(r, 3),
+                             "stop_after": stop_n, "stop_below": stop_r, "stopped": n >= stop_n and r < stop_r})
+            return _sm.check_overrides(rows)
+        _safe("deployment_overrides", _overrides)
+
+        def _resources():
+            import shutil
+            import psutil
+            from jarvis.config.paths import DATA_DIR
+            from jarvis.observability.maintenance import dir_size_gb
+            if self._due("data_dir_size", 600.0, now):  # walking data/ is not free
+                self._data_dir_gb = dir_size_gb(DATA_DIR)
+            proc = psutil.Process()
+            handles = proc.num_handles() if hasattr(proc, "num_handles") else proc.num_fds()
+            return _sm.check_resources(psutil.cpu_percent(None), psutil.virtual_memory().percent,
+                                       shutil.disk_usage(DATA_DIR).free / 1e9,
+                                       getattr(self, "_data_dir_gb", None), cfg,
+                                       threads=proc.num_threads(), handles=handles)
+        _safe("resources", _resources)
+
+        def _specs():
+            from jarvis.execution.mt5_client import MT5Client
+            return _sm.check_events("broker spec fallbacks", now, float(MT5Client.spec_fallbacks), span, 1,
+                                    "live symbol-spec lookups fell back to the registry")
+        _safe("broker_specs", _specs)
+
+        def _lock():
+            from jarvis.observability.instruments import BROKER_LOCK_ACQUISITIONS
+            busy = _sm.counter_by(BROKER_LOCK_ACQUISITIONS, "result").get("busy", 0.0)
+            return _sm.check_events("broker lock busy", now, busy, span, 5, "broker calls refused: lock busy > 10 s")
+        _safe("broker_lock", _lock)
+
+        _safe("broker_account", lambda: _sm.check_account(getattr(self.state_manager, "account", None), self.mode))
+
+        def _quarantine():
+            from jarvis.execution import strategy_quarantine as _sq
+            rep = _sq.quarantine_report(execution_mode=self.mode)
+            cur = [k for k, v in rep.items() if v.get("quarantined")]
+            out_q = _sm.check_quarantine(cur, getattr(self, "_last_quarantined", None))
+            self._last_quarantined = cur
+            return out_q
+        _safe("quarantine", _quarantine)
+
+        _safe("auto_style", lambda: _sm.check_auto_style(getattr(self, "_auto_unaffordable_streak", {}),
+                                                          int(getattr(cfg, "auto_unaffordable_sweeps", 120)),
+                                                          bool(getattr(SETTINGS.trading, "engine_dispatch", True))))
+
+        def _gates():
+            from jarvis.observability import decision_journal as _dj
+            return _sm.check_gate_spikes(now, list(_dj.RECENT), cfg.reject_spike_factor)
+        _safe("gate_spikes", _gates)
+
+        def _latency():
+            from jarvis.observability.instruments import (DECISION_LATENCY, HTTP_LATENCY, MT5_RATES_LATENCY,
+                                                          ORDER_LATENCY)
+            p95 = {name: _sm.hist_p95(f"lat_{name}", now, h, span, skip=_sm.AI_ROUTES)
+                   for name, h in (("decision", DECISION_LATENCY), ("order", ORDER_LATENCY),
+                                   ("rates_fetch", MT5_RATES_LATENCY), ("http", HTTP_LATENCY))}
+            return _sm.check_latency(p95, {"decision": cfg.decision_p95_s, "order": cfg.order_p95_s,
+                                           "rates_fetch": cfg.fetch_p95_s, "http": cfg.http_p95_s})
+        _safe("latency", _latency)
+
+        def _databases():
+            from jarvis.config.paths import DATA_DIR
+            sizes = {}
+            for name in ("jarvis_history.db", "jarvis_trade_memory.db"):
+                path = os.path.join(DATA_DIR, name)
+                if os.path.exists(path):
+                    wal = path + "-wal"
+                    sizes[name] = {"db_mb": round(os.path.getsize(path) / 1e6, 2),
+                                   "wal_mb": round(os.path.getsize(wal) / 1e6, 2) if os.path.exists(wal) else 0.0}
+            return _sm.check_databases(sizes)
+        _safe("databases", _databases)
+
+        def _unmanaged():
+            st = self._position_monitor_status() or {}
+            running = bool(st.get("running") and st.get("thread_alive"))
+            return _sm.check_unmanaged(list(getattr(self.state_manager, "positions", None) or []), running)
+        _safe("unmanaged_positions", _unmanaged)
+        return out
+
+    def _governor_risk_mult(self, symbol: str) -> float:
+        """The governor's reduce-only risk multiplier for one symbol; RiskEngine applies it on both
+        dispatch paths. A THROTTLED symbol is cut further by trading.governor_throttle_mult (1.0 = off)."""
+        try:
+            gd = self.llm_controller.get_latest_directives()
+            mult = min(1.0, float(gd.risk_multiplier))
+            if getattr((gd.symbol_directives or {}).get(symbol), "status", None) == "THROTTLED":
+                mult *= min(1.0, max(0.25, float(getattr(SETTINGS.trading, "governor_throttle_mult", 1.0) or 1.0)))
+            return mult
+        except Exception:
+            return 1.0
+
+    AUTO_TUNE_EVERY_SEC = 1800.0
+
+    def _maybe_auto_tune(self, now: float):
+        """Run the DYNAMIC auto-tune when enabled and due; apply it only when the set changes."""
+        try:
+            if str(getattr(SETTINGS.trading, "auto_tune", "off") or "off").lower() != "dynamic":
+                return None
+            if now - float(getattr(self, "_last_auto_tune_at", 0.0)) < self.AUTO_TUNE_EVERY_SEC:
+                return None
+            self._last_auto_tune_at = now
+            from jarvis.intelligence.auto_tune_engine import AutoTuneEngine
+            res = AutoTuneEngine.tune_universe(orchestrator=self, state_manager=self.state_manager,
+                                               mt5_client=self.mt5_client, mode="DYNAMIC")
+            res.update(at=now, trigger="schedule",
+                       changed=sorted(res["active_symbols"]) != sorted(self.symbols or []))
+            self.last_auto_tune = res
+            if res["changed"]:
+                logger.info(f"AUTO_TUNE (dynamic): {sorted(self.symbols or [])} -> {res['active_symbols']}")
+                self.set_active_symbols(res["active_symbols"], persist=True)
+            return res
+        except Exception as exc:  # the watchdog must keep running
+            logger.warning(f"Dynamic auto-tune failed: {exc}")
+            return None
+
+    def _watchdog_loop(self):
+        """Autonomous self-healing watchdog monitoring broker state, thread health, and stale locks."""
+        logger.info("HM Algo 2.0 Autonomous Watchdog supervisor active.")
+        while self._running:
+            try:
+                now = time.time()
+                # 1. Stale Execution Lock Recovery
+                self._release_stale_execution_locks(now)
+
+                # 2. Broker connection and market-data health.
+                # Two different links, previously conflated: DATA_FEED was keyed
+                # off the *execution* account login, so paper mode reported
+                # OFFLINE forever while real bars were streaming, and the
+                # dashboard chip read "broker offline" off the same flag.
+                # Execution link:
+                acc = self.mt5_client.get_account_snapshot()
+                if acc and acc.login > 0:
+                    self.state_manager.update_service_health("MT5", "CONNECTED")
+                elif terminal_live():
+                    # Terminal is up and answering; we are simply not sending
+                    # orders. The broker is reachable - say so.
+                    # `terminal_live()`, not the latch: reporting CONNECTED off a
+                    # latched flag keeps claiming a broker link that a died-mid-
+                    # session terminal no longer provides, and health flags must
+                    # be measured rather than inferred.
+                    self.state_manager.update_service_health(
+                        "MT5", "SIMULATED" if self.mode == "paper" else "CONNECTED"
+                    )
+                else:
+                    self.state_manager.update_service_health(
+                        "MT5", "SIMULATED" if self.mode == "paper" else "RECONNECTING"
+                    )
+
+                # Market-data link: measured, not inferred.
+                self.state_manager.update_service_health(
+                    "DATA_FEED", self.data_feed.data_health().get("status", "OFFLINE")
+                )
+
+                # 2b. Dynamic symbol-universe auto-tune (trading.auto_tune="dynamic"), every 30 min.
+                self._maybe_auto_tune(now)
+
+                # 3. ML Predictor Brier Score Health Check
+                if self._due("ml_brier", 300.0, now):
+                    brier = self.ml_predictor.get_brier_score()
+                    feat_imp = self.ml_predictor.get_feature_importance()
+                    top_feat = max(feat_imp.items(), key=lambda x: x[1])[0] if feat_imp else "N/A"
+                    logger.debug(f"Watchdog ML Heartbeat: BrierScore={brier:.3f}, TopFeature={top_feat}")
+
+                # 4. Pending Order Staleness Cleanup (Task 2c)
+                if self._due("pending_cleanup", 60.0, now):
+                    cancelled = self.order_manager.cleanup_stale_pending_orders(
+                        max_age_sec=2400,
+                        context_map=getattr(self.state_manager, "market_contexts", None),
+                    )
+                    for order in cancelled or []:
+                        self._discard_pending_intent(order.get("ticket"))
+
+                # 4b. System monitor (loop stall, no-trade, rejection spike, analyst
+                # fallbacks, verifier health, forward-test exposure), every 60 s.
+                if now - float(getattr(self, "_last_monitor_at", 0.0)) >= 60.0:
+                    self._last_monitor_at = now
+                    self._run_system_monitor(now)
+
+                # 4c. Self-healing: restart dead worker threads (capped), daily housekeeping.
+                self._heal_threads(now)
+                self._maybe_maintenance(now)
+
+                # 5. Autonomous LLM Governor Dynamic Telemetry Refresh
+                if self._due("llm_refresh", 180.0, now):
+                    try:
+                        self.llm_controller.get_latest_directives()
+                    except Exception as e:
+                        logger.debug(f"LLM Governor background refresh error: {e}")
+
+            except Exception as e:
+                logger.error(f"Watchdog supervisor error: {e}", exc_info=True)
+
+            time.sleep(10.0)
+
+    def _position_monitor_status(self) -> Optional[Dict[str, Any]]:
+        """Heartbeat fields of the position monitor (without its per-ticket maps)."""
+        pm = getattr(self, "position_monitor", None)
+        if pm is None or not hasattr(pm, "get_status"):
+            return None
+        st = pm.get_status()
+        return {k: st.get(k) for k in ("running", "thread_alive", "last_tick_at", "tick_errors",
+                                       "last_tick_error", "last_tick_ms", "monitored_symbols")}
+
+    def _exit_quality_inputs(self, limit: int = 200) -> tuple:
+        """([{"cell", "mfe_r", "exit_r", "stop_slip_r"}], {cell: engine evidence row}) for the last
+        `limit` closes of this mode with a measured MFE; stop slip = fill beyond the last stop sent."""
+        import sqlite3
+        from jarvis.backtesting import exit_geometry as _eg
+        from jarvis.config.paths import resolve_db_path
+        from jarvis.data.symbol_registry import resolve as _resolve
+        con = sqlite3.connect(f"file:{resolve_db_path('jarvis_history.db')}?mode=ro", uri=True, timeout=5.0)
+        try:
+            rows = con.execute(
+                "SELECT ticket, position_id, symbol, trade_style, action, entry_price, sl, exit_price, mfe, exit_reason "
+                "FROM executed_trades WHERE closed_at IS NOT NULL AND mfe IS NOT NULL AND exit_price IS NOT NULL "
+                "AND lower(execution_mode) = ? AND COALESCE(regime, '') <> 'FORWARD_TEST' "
+                "ORDER BY closed_at DESC, id DESC LIMIT ?", (str(self.mode).lower(), int(limit))).fetchall()
+            last_sl = dict(con.execute(
+                "SELECT ticket, new_sl FROM sl_events WHERE id IN (SELECT MAX(id) FROM sl_events GROUP BY ticket)").fetchall())
+        finally:
+            con.close()
+        trades, bench = [], {}
+        for ticket, pid, sym, style, action, entry, sl, exit_px, mfe, reason in rows:
+            if not entry or not sl or float(entry) == float(sl) or not style:
+                continue
+            risk, sgn = abs(float(entry) - float(sl)), (1.0 if str(action).upper().startswith("BUY") else -1.0)
+            stop = last_sl.get(pid) or last_sl.get(ticket)
+            cell = f"{str(_resolve(sym).canonical).upper()}|{_eg._norm_style(style)}"
+            trades.append({"cell": cell, "mfe_r": float(mfe) / risk, "exit_r": sgn * (float(exit_px) - float(entry)) / risk,
+                           "stop_slip_r": (sgn * (float(stop) - float(exit_px)) / risk
+                                           if stop and str(reason or "").upper() == "STOP_LOSS" else None)})
+            if cell not in bench:
+                sym_c, st = cell.split("|", 1)
+                bench[cell] = (_eg._engine_evidence(sym_c) or {}).get(st) or {}
+        return trades, bench
+
+    def _live_drift_inputs(self) -> Dict[str, Any]:
+        """Live net R per symbol x style (this mode, forward tests excluded) and the benchmark each
+        cell was deployed on: the engine holdout row the deployment gate reads, else the symbol's
+        stamped calibration profile. Pooled per symbol, a SCALP cell drifting was hidden by DAY."""
+        try:
+            import sqlite3
+            from jarvis.analytics.performance import entry_stop_sql, net_r_multiple
+            from jarvis.backtesting import exit_geometry as _eg
+            from jarvis.config.paths import resolve_db_path
+            from jarvis.data.symbol_registry import resolve as _resolve
+            from jarvis.execution import strategy_quarantine as _sq
+            from jarvis.intelligence.winrate_targeting import load_profiles
+            con = sqlite3.connect(f"file:{resolve_db_path('jarvis_history.db')}?mode=ro", uri=True, timeout=5.0)
+            try:
+                rows = con.execute(
+                    f"SELECT symbol, trade_style, entry_price, {entry_stop_sql(con)}, volume, realized_pnl "
+                    "FROM executed_trades "
+                    "WHERE closed_at IS NOT NULL AND realized_pnl IS NOT NULL AND lower(execution_mode) = ? "
+                    "AND COALESCE(regime, '') <> 'FORWARD_TEST' ORDER BY closed_at, id", (str(self.mode).lower(),)
+                ).fetchall()
+            finally:
+                con.close()
+            window = _sq._cfg_window()
+            live_r: Dict[str, List[float]] = {}
+            for sym, style, entry, sl, vol, pnl in rows:
+                r = net_r_multiple(sym, entry, sl, vol, pnl)
+                if r is None or not style:
+                    continue
+                canon = str(_resolve(sym).canonical).upper()
+                live_r.setdefault(f"{canon}|{_eg._norm_style(style)}", []).append(r)
+            live_r = {k: v[-window:] for k, v in live_r.items()}
+            profiles = dict(load_profiles() or {})
+            bench: Dict[str, Any] = {}
+            for key in live_r:
+                sym, style = key.split("|", 1)
+                row = (_eg._engine_evidence(sym) or {}).get(style)
+                if row is not None:
+                    bench[key] = {"expectancy_r": row.get("expectancy_r"), "source": "engine_holdout"}
+                elif profiles.get(sym) is not None:
+                    bench[key] = profiles[sym]
+            return {"live_r": live_r, "profiles": bench, "quarantine_r": _sq._cfg_threshold()}
+        except Exception as exc:
+            logger.debug("live drift inputs unavailable: %s", exc)
+            return {}
+
+    def _run_system_monitor(self, now: float) -> None:
+        """Evaluate the monitor checks into ``self.monitor_state`` (served by /api/monitor)."""
+        try:
+            from jarvis.config.settings import SETTINGS
+            from jarvis.observability import decision_journal as _dj, system_monitor as _sm
+            from jarvis.observability.instruments import ANALYST_FALLBACKS, DECISION_EVALUATIONS
+            from jarvis.risk.trade_guard import VERIFICATIONS
+            rows = list(_dj.RECENT)
+            acct = getattr(self.state_manager, "account", None)
+            last_exec = max(self._last_execution_time.values(), default=0.0)
+            self.monitor_state = _sm.run_checks(
+                now=now, heartbeat=self._last_heartbeat, rows=rows,
+                last_send=_sm.latest_send_ts(rows, fallback=last_exec or getattr(self, "_started_at", now)),
+                verifications=list(VERIFICATIONS),
+                positions=list(getattr(self.state_manager, "positions", None) or []),
+                equity=float(getattr(acct, "equity", 0.0) or 0.0),
+                max_portfolio_risk_pct=float(SETTINGS.risk.max_portfolio_risk_pct),
+                fallbacks=_sm.counter_total(ANALYST_FALLBACKS),
+                evaluations=_sm.counter_total(DECISION_EVALUATIONS),
+                cfg=SETTINGS.monitor,
+                position_monitor=self._position_monitor_status(),
+                has_position_monitor=getattr(self, "position_monitor", None) is not None,
+                extra_checks=self._monitor_extras(now),
+                **self._live_drift_inputs())
+            _sm.record_drift_advisory(self.monitor_state)
+            # shortcut: in memory only (empty after a restart), write it to data/ if a longer history is wanted
+            if getattr(self, "monitor_history", None) is None:
+                from collections import deque
+                self.monitor_history = deque(maxlen=120)   # 2 hours of 60 s passes
+            self.monitor_history.append({"t": int(now), "status": self.monitor_state.get("status"), "checks": {
+                k: (v or {}).get("status") for k, v in (self.monitor_state.get("checks") or {}).items()}})
+            # Drift is a tightening: a cell trading well below its holdout stops (a new evidence
+            # version; promote_model rollback mode_evidence <v> undoes it). Paper never refuses live.
+            if str(self.mode).lower() != "paper":
+                try:
+                    from jarvis.learning import evidence as _ev
+                    _ev.refuse_drifting_cells(self.monitor_state)
+                except Exception as exc:  # noqa: BLE001
+                    logger.error("drift refusal failed: %s", exc)
+            # Service chips were hardcoded READY/ACTIVE; derive them from what was just measured.
+            _c = self.monitor_state.get("checks", {})
+            _st = lambda k: (_c.get(k) or {}).get("status")  # noqa: E731
+            for _svc, _key, _bad in (("ANALYST_CLUSTER", "analyst_fallbacks", "DEGRADED"),
+                                     ("REGIME_ENGINE", "loop_heartbeat", "STALLED"),
+                                     ("DEVIL_ADVOCATE", "loop_heartbeat", "STALLED"),
+                                     ("RISK_ENGINE", "risk_guards", "RESTRICTED")):  # halt, breaker or near the daily lockout
+                if _st(_key) is not None:
+                    ok_word = "ACTIVE" if _svc == "RISK_ENGINE" else "READY"
+                    self.state_manager.update_service_health(_svc, ok_word if _st(_key) == "OK" else _bad)
+            # Advisory AI review of the same evidence (async, recommendations only).
+            from collections import Counter as _C
+            gate_stats = dict(_C(r.get("blocked_by") for r in rows if r.get("blocked_by")).most_common(15))
+            self.llm_controller.review_operations(self.monitor_state, gate_stats)
+        except Exception as e:
+            # ERROR + alert, not DEBUG: a monitor that silently stops leaves /health serving its last OK.
+            logger.error(f"System monitor pass failed: {e}", exc_info=True)
+            try:
+                from jarvis.observability.alerting import AlertSeverity, dispatch_alert
+                dispatch_alert(title="Monitor: pass failed", message=f"{type(e).__name__}: {e}",
+                               severity=AlertSeverity.CRITICAL, source="SystemMonitor",
+                               event_key="monitor_pass_failed", debounce_seconds=1800.0)
+            except Exception:
+                pass
+
+    def stop(self):
+        """Clean shutdown of all engine workers."""
+        self._running = False
+        self.state_manager.set_orchestrator_running(False)
+        self.position_monitor.stop()
+        self.state_synchronizer.stop()
+        # Never cut the terminal under an order still being dispatched: its
+        # outcome would be unknowable on the next start.
+        deadline = time.time() + 15.0
+        while self._execution_in_progress and time.time() < deadline:
+            time.sleep(0.2)
+        if self._execution_in_progress:
+            logger.error(f"Shutdown with execution still in flight for {sorted(self._execution_in_progress)}.")
+        self.mt5_client.shutdown()
+        if hasattr(self, "trade_memory") and self.trade_memory:
+            try:
+                self.trade_memory.close()
+            except Exception as e:
+                logger.error(f"Error closing trade_memory: {e}")
+        logger.info("HM Algo 2.0 Orchestrator stopped.")
+
+    def get_active_symbols(self) -> List[str]:
+        """Return the list of currently active trading symbols."""
+        with self._execution_lock:
+            return list(self.symbols)
+
+    def set_active_symbols(self, symbols: List[str], persist: bool = True) -> List[str]:
+        """Atomically update active trading symbols in memory and configuration."""
+        clean = [str(s).strip().upper() for s in symbols if str(s).strip()]
+        with self._execution_lock:
+            self.symbols = clean
+        try:
+            from jarvis.config.settings import SETTINGS, persist_allowed_symbols
+            SETTINGS.trading.symbols = list(clean)
+            if persist:
+                persist_allowed_symbols(clean)
+        except Exception as e:
+            logger.debug(f"Could not persist active symbols: {e}")
+        logger.info(f"🎯 ORCHESTRATOR: Active symbols updated to ({len(clean)}): {clean}")
+        return self.symbols
+
+    def toggle_symbol(self, symbol: str, enabled: bool, persist: bool = True) -> bool:
+        """Enable or disable a single symbol at runtime."""
+        sym = str(symbol).strip().upper()
+        with self._execution_lock:
+            curr = set(self.symbols)
+            if enabled:
+                curr.add(sym)
+            else:
+                curr.discard(sym)
+            self.symbols = sorted(list(curr))
+        try:
+            from jarvis.config.settings import SETTINGS, persist_allowed_symbols
+            SETTINGS.trading.symbols = list(self.symbols)
+            if persist:
+                persist_allowed_symbols(self.symbols)
+        except Exception as e:
+            logger.debug(f"Could not persist toggled symbol: {e}")
+        logger.info(f"🎯 ORCHESTRATOR: Symbol {sym} {'ENABLED' if enabled else 'DISABLED'}. Total active ({len(self.symbols)}): {self.symbols}")
+        return enabled
+
+
+    def _record_open_trade_context(
+        self,
+        exec_res: Optional[Dict[str, Any]],
+        decision: Any,
+        context: Any,
+        trade_style: str,
+        lots: float,
+    ) -> None:
+        """Persists open-time ML features and trade memory for FILLED and PLACED orders."""
+        if not exec_res or exec_res.get("status") not in ("FILLED", "PARTIAL", "PLACED"):
+            return
+
+        status = exec_res.get("status")
+        ticket = exec_res.get("ticket")
+        pos_key = exec_res.get("position_id") or ticket
+        if not pos_key:
+            return
+
+        fill_price = float(exec_res.get("price", decision.entry_price))
+        actual_sl = float(exec_res.get("sl", decision.stop_loss))
+        actual_tp = float(exec_res.get("tp", decision.take_profit))
+        eff_lots = float(exec_res.get("volume") or exec_res.get("filled_volume") or lots or 0.0) if status == "PARTIAL" else float(lots or 0.0)
+        regime = decision.regime or getattr(context, "regime", None)
+
+        try:
+            ml_feat = self.ml_predictor.extract_feature_vector(
+                context=context,
+                regime=regime,
+                tentative_bias=decision.bias,
+                devil_penalty=decision.adversarial_penalty,
+                target_rr=decision.risk_reward_ratio
+            )
+        except Exception as e:
+            logger.debug(f"Could not extract ML feature vector: {e}")
+            ml_feat = []
+
+        regime_str = (
+            regime.primary_regime.value
+            if (regime and hasattr(regime.primary_regime, "value"))
+            else (str(regime.primary_regime) if regime else "UNKNOWN")
+        )
+
+        feat_rec = {
+            "features": ml_feat,
+            "strategy": decision.strategy,
+            "regime": regime_str,
+            "trade_style": trade_style,
+            "type": decision.bias,
+            "entry": fill_price,
+            "sl": actual_sl,
+            "risk_dist": abs(fill_price - actual_sl),
+            "symbol": decision.symbol,
+            "volume": eff_lots,  # entry size: net R = P&L / (risk_dist x volume x $/unit)
+        }
+        self._pending_features[pos_key] = feat_rec
+        if ticket and ticket != pos_key:
+            self._pending_features[ticket] = dict(feat_rec)
+
+        trade_payload = {
+            "ticket": pos_key,
+            "symbol": decision.symbol,
+            "type": decision.bias,
+            "entry": fill_price,
+            "sl": actual_sl,
+            "tp": actual_tp,
+            "lots": eff_lots,
+            "regime": regime_str,
+            "strategy": decision.strategy,
+            "model_confidence": float(decision.model_confidence) if isinstance(decision.model_confidence, (int, float)) else 0.5,
+            "raw_win_prob": float(decision.raw_win_prob) if isinstance(getattr(decision, "raw_win_prob", None), (int, float)) else None,
+            "adversarial_penalty": float(decision.adversarial_penalty) if isinstance(decision.adversarial_penalty, (int, float)) else 0.0,
+            "expected_value": float(decision.expected_value) if isinstance(decision.expected_value, (int, float)) else 0.0,
+            "reasoning": {"trade_style": trade_style, **(getattr(decision, "probability_layer", None) or {})},
+            "ml_features": ml_feat.tolist() if hasattr(ml_feat, "tolist") else list(ml_feat)
+        }
+
+        if status in ("FILLED", "PARTIAL"):
+            self.trade_memory.record_trade(trade_payload)
+            logger.info(f"📝 Recorded open-time context for Trade #{pos_key} ({decision.symbol} {decision.bias} {trade_style})")
+        else:
+            # A pending order is an INTENT, not a trade. Hold the payload until
+            # the broker confirms a position; `_on_position_opened` journals it.
+            if not hasattr(self, "_pending_trade_memory") or self._pending_trade_memory is None:
+                self._pending_trade_memory = {}
+            self._pending_trade_memory[int(pos_key)] = trade_payload
+            logger.info(
+                f"📝 Pending order #{pos_key} ({decision.symbol} {decision.bias} {trade_style}): "
+                f"open-time context deferred until fill."
+            )
+
+    @staticmethod
+    def _journal_volume(ticket: Any) -> Optional[float]:
+        """Entry volume of `ticket` as the trade journal recorded it, or None."""
+        try:
+            from jarvis.data import database
+            row = database.TRADE_DB._get_conn().execute(
+                "SELECT volume FROM executed_trades WHERE ticket = ? OR position_id = ? ORDER BY id LIMIT 1",
+                (int(ticket), int(ticket))).fetchone()
+            return float(row[0]) if row and row[0] else None
+        except Exception:  # noqa: BLE001 - no size means price R, never a guess
+            return None
+
+    def _recover_pending_features(self, ticket):
+        """Rebuild the open-time context for `ticket` from the trade journal.
+
+        AI6. `self._pending_features` is a plain dict, so it is empty for every
+        trade opened before the current process — the learning loop then skips the
+        ML update and the bandit update, and R becomes the invented 2.0 / -1.0
+        fallback. `record_trade` already wrote everything needed to
+        `trade_records`, so a close can be reconstructed from disk.
+
+        Returns None when there is no row, which is the honest answer: it means
+        "this ticket was never journalled", not "R was +2".
+        """
+        getter = getattr(self.trade_memory, "fetch_trade", None)
+        if not callable(getter):
+            return None
+        try:
+            row = getter(ticket)
+        except Exception as e:
+            logger.warning("Could not read trade %s from the journal: %s", ticket, e)
+            return None
+        if not row:
+            return None
+
+        entry = float(row.get("entry_price") or 0.0)
+        sl = float(row.get("sl") or 0.0)
+        features = row.get("ml_features")
+        if isinstance(features, str):
+            try:
+                features = json.loads(features)
+            except Exception:
+                features = None
+
+        recovered_style = None
+        raw_reasoning = row.get("reasoning")
+        if isinstance(raw_reasoning, str):
+            try:
+                raw_reasoning = json.loads(raw_reasoning)
+            except Exception:
+                raw_reasoning = None
+        if isinstance(raw_reasoning, dict):
+            ts_cand = str(raw_reasoning.get("trade_style") or "").upper().strip()
+            if ts_cand:
+                recovered_style = ts_cand
+
+        out = {
+            "strategy": row.get("strategy") or "UNKNOWN",
+            "regime": row.get("regime") or "GLOBAL",
+            "trade_style": recovered_style or "SWING",
+            "type": row.get("trade_type") or "BUY",
+            "entry": entry,
+            "sl": sl,
+            # 0.0 when the stop was never stored. |entry - 0| is NOT a risk distance --
+            # on EURUSD it reads as 11,000 pips -- so a missing stop must disable the
+            # R calculation rather than hand it a nonsense denominator.
+            "risk_dist": abs(entry - sl) if (entry > 0 and sl > 0) else 0.0,
+            "symbol": row.get("symbol"),
+            # The broker volume from the trade journal only: trade_memory stores a 0.01 default when
+            # no size was given, and an invented size would fabricate a net R. None -> price R.
+            "volume": self._journal_volume(ticket),
+        }
+        # `update_online` only runs when "features" is present, so a row with no stored
+        # vector still gets the bandit and the close bookkeeping. An ABSENT vector must
+        # not become a sample: `record_trade` json-dumps `[]` when none was given, and a
+        # gradient step on an all-zero feature vector is a fabricated observation.
+        if features:
+            out["features"] = features
+        return out
+
+    def _discard_pending_intent(self, ticket) -> None:
+        """Drop an unfilled order's deferred journal payload and any legacy row.
+
+        Called when `cleanup_stale_pending_orders` reports a cancellation. A
+        cancelled limit is not a trade, so no NULL-PnL row may survive it.
+        """
+        if ticket is None:
+            return
+        try:
+            key = int(ticket)
+        except (TypeError, ValueError):
+            return
+        pending_features = getattr(self, "_pending_features", None) or {}
+        pending_features.pop(key, None)
+        pending_memory = getattr(self, "_pending_trade_memory", None) or {}
+        pending_memory.pop(key, None)
+        try:
+            if self.trade_memory.delete_unfilled_intent(key):
+                logger.info("🧹 Removed phantom journal intent for cancelled order #%s", key)
+        except Exception as e:
+            logger.debug("Could not remove phantom journal intent #%s: %s", key, e)
+
+    def _on_position_opened(self, data):
+        """Journal a pending order only once the broker confirms it filled.
+
+        `POSITION_OPENED` is published by MT5StateSynchronizer with the position
+        ticket. MT5 copies the opening order ticket into the position id, so the
+        payload deferred by `_record_open_trade_context` keys cleanly onto it.
+        """
+        ticket = (data or {}).get("ticket")
+        if ticket is None:
+            return
+        try:
+            key = int(ticket)
+        except (TypeError, ValueError):
+            return
+        pending_memory = getattr(self, "_pending_trade_memory", None)
+        if pending_memory is None:
+            return
+        payload = pending_memory.pop(key, None)
+        if not payload:
+            return
+        try:
+            self.trade_memory.record_trade(payload)
+            logger.info(
+                "📝 Pending order #%s filled: journaled open-time context (%s %s)",
+                key, payload.get("symbol"), payload.get("type"),
+            )
+        except Exception as e:
+            # Put it back so `_on_trade_closed` can still write the closed row.
+            self._pending_trade_memory[key] = payload
+            logger.error("Failed to journal filled pending order #%s: %s", key, e)
+
+    def _on_trade_closed(self, data):
+        ticket = data.get("ticket")
+        if ticket and hasattr(self, "order_manager") and self.order_manager:
+            try:
+                self.order_manager.forget_ticket(ticket)
+            except Exception:
+                pass
+        # `pnl` and `is_win` are OPTIONAL. A close event that carries no P&L used to
+        # fall back to 0.0, which is a *genuine* value — it recorded a real break-even
+        # and, via `is_win = 1 if pnl > 0 else 0`, filed the trade as a LOSS. That
+        # phantom loss then fed the circuit breaker, the bandit and the ML label.
+        # 0.0 means "measured, broke even"; None means "not measured".
+        raw_pnl = data.get("pnl", None)
+        pnl = None if raw_pnl is None else float(raw_pnl)
+        # A measured P&L of exactly 0.0 is a scratch/break-even, not a loss.
+        # `1 if pnl > 0 else 0` filed every break-even as a LOSS, which fed the
+        # consecutive-loss breaker, the loss-velocity halt and the win-rate
+        # statistics. Neutral outcomes now propagate as None and are withheld
+        # from those counters (they are still written to the journal as PnL 0.0).
+        is_win = None if pnl is None else (1 if pnl > 0 else (0 if pnl < 0 else None))
+        exit_price = float(data.get("exit_price", 0.0))
+        new_equity = float(data.get("equity", 0.0))
+
+        pending = self._pending_features.pop(ticket, None)
+        pos_id = data.get("position_id")
+        if pos_id is not None and pos_id != ticket:
+            pending_by_pos = self._pending_features.pop(pos_id, None)
+            if pending is None:
+                pending = pending_by_pos
+        if pending is None:
+            # AI6: `_pending_features` is process-local, so any trade that spans a
+            # restart arrives here with nothing — and the learning loop below is
+            # skipped entirely, while R falls back to an invented +/-. Everything
+            # needed was persisted at open, so recover it instead of guessing.
+            pending = self._recover_pending_features(ticket)
+        strategy = pending.get("strategy", data.get("strategy", "UNKNOWN")) if pending else data.get("strategy", "UNKNOWN")
+        regime_name = pending.get("regime", data.get("regime", "GLOBAL")) if pending else data.get("regime", "GLOBAL")
+        trade_style = pending.get("trade_style", data.get("trade_style", "SWING")) if pending else data.get("trade_style", "SWING")
+        if trade_style == "SWING":
+            _cmt_u = str(data.get("comment") or "").upper()
+            if "SCLP" in _cmt_u or "SCALP" in _cmt_u:
+                trade_style = "SCALP"
+            elif "DAY" in _cmt_u or "INTRADAY" in _cmt_u:
+                trade_style = "DAY_TRADING"
+
+        # Calculate realized R-multiple.
+        #
+        # The signed R-multiple MUST be derived from the trade DIRECTION, never from
+        # the win/loss flag. Deriving it from `is_win` inverts the sign of every
+        # profitable SELL and every losing BUY, which poisons the return-weighted
+        # gradient in OnlineMLPredictor.update_online().
+        #   BUY : r = (exit - entry) / risk_dist
+        #   SELL: r = (entry - exit) / risk_dist
+        direction = str(
+            (pending or {}).get("type")
+            or data.get("type")
+            or data.get("action")
+            or "BUY"
+        ).upper()
+        is_sell = direction.startswith("SELL") or direction.startswith("SHORT")
+
+        # AI6: None means "not derivable", and must stay that way. The old fallback
+        # was `2.0 if is_win else -1.0` — a number invented from the outcome flag,
+        # which is then fed to the bandit as if it had been measured. A trade with
+        # no journal row and no geometry has an UNKNOWN R, and unknown is a
+        # different fact from "made 2R".
+        r_multiple = None
+        if pending and pending.get("risk_dist", 0) > 0 and exit_price > 0:
+            entry = float(pending.get("entry", 0.0) or 0.0)
+            risk_dist = float(pending.get("risk_dist", 1.0) or 1.0)
+            price_delta = (entry - exit_price) if is_sell else (exit_price - entry)
+            # Preserve the true sign of the outcome; only floor the magnitude so the
+            # gradient weighting cannot collapse to zero.
+            raw_r = price_delta / risk_dist
+            # Net R when the close carries P&L and the entry size is known: the close P&L sums every
+            # deal (partials, swap, commissions), which the final exit price alone cannot see.
+            from jarvis.analytics.performance import net_r_multiple
+            _net = net_r_multiple(pending.get("symbol") or data.get("symbol"), entry,
+                                  pending.get("sl"), pending.get("volume"), pnl)
+            if _net is not None:
+                raw_r = _net
+            r_multiple = round(raw_r if abs(raw_r) >= 0.01 else (0.01 if raw_r >= 0 else -0.01), 2)
+        elif pending is None:
+            logger.warning(
+                "Trade #%s closed with no open-time context: not in _pending_features "
+                "and not in the trade journal. R-multiple is UNKNOWN, so the ML "
+                "update is skipped and the bandit records the win/loss with no "
+                "reward magnitude, rather than either being fed an invented value.",
+                ticket,
+            )
+
+        # 1. Update SQLite trade records (§17)
+        deferred_payload = None
+        if ticket is not None:
+            try:
+                pending_memory = getattr(self, "_pending_trade_memory", None) or {}
+                deferred_payload = pending_memory.pop(int(ticket), None)
+            except (TypeError, ValueError):
+                deferred_payload = None
+        if ticket:
+            # D19 — mfe/mae were hardcoded 0.0 here, so every row claimed to have
+            # been measured and to have had no excursion at all. The monitor
+            # accumulates the real ones while the position is open; ask it, and
+            # pass None (written as NULL) when it never sampled this ticket.
+            excursions = self.position_monitor.pop_excursions(ticket)
+            mfe, mae = excursions if excursions else (None, None)
+            from jarvis.data import database
+            database.TRADE_DB.record_excursions(ticket, mfe, mae)
+            # Each exit variant's virtual exit for this position (the shadow forward test).
+            _shadow = getattr(self.position_monitor, "exit_shadow", None)
+            if _shadow is not None:
+                _shadow_rows = _shadow.pop(ticket, exit_price if exit_price > 0 else 0.0)
+                if exit_price > 0 and _shadow_rows:
+                    database.TRADE_DB.record_shadow_exits(_shadow_rows, execution_mode=self.mode)
+            # A price of 0 means the event did not carry one; pass it as None so
+            # the column stays NULL ("not recorded") rather than 0.0, which would
+            # claim the trade exited at zero — the same reason the `executed_trades`
+            # write below does it. `pnl` is a genuine 0.0 for a scratch trade and
+            # is passed through.
+            recorded = self.trade_memory.update_closed_trade(
+                ticket=ticket,
+                exit_price=exit_price if exit_price > 0 else None,
+                pnl=pnl,
+                is_win=is_win,
+                mfe=mfe,
+                mae=mae
+            )
+            if not recorded and deferred_payload is not None:
+                # POSITION_OPENED was missed (restart or a dropped event), so the
+                # deferred intent was never journaled. The close is the last
+                # chance to persist it; write the complete row now rather than
+                # losing the trade and its label entirely.
+                deferred_payload.update({
+                    "exit": exit_price if exit_price > 0 else None,
+                    "pnl": pnl,
+                    "is_win": is_win,
+                    "mfe": mfe,
+                    "mae": mae,
+                })
+                self.trade_memory.record_trade(deferred_payload)
+                logger.info(
+                    "📝 Trade #%s closed before POSITION_OPENED was journaled; "
+                    "wrote the complete row at close instead.", ticket,
+                )
+
+            # `executed_trades` is a DIFFERENT store from `trade_memory`, and it
+            # is written at OPEN by `ExecutionEngine` — nothing wrote the outcome
+            # back. So a closed row there kept no exit price and no realised P&L,
+            # and the only place a real figure existed was a request-time dict
+            # built from live MT5 deals. `trade_closed` carries both, so record
+            # them on the row this position opened.
+            #
+            # A price of 0 means the event did not carry one, and is passed as
+            # None so the column stays NULL ("not recorded") rather than 0.0.
+            # `pnl` is a genuine 0.0 for a scratch trade and is passed through.
+            try:
+                from jarvis.data.database import TRADE_DB
+                TRADE_DB.record_trade_exit(
+                    ticket=ticket,
+                    position_id=data.get("position_id") or ticket,
+                    exit_price=exit_price if exit_price > 0 else None,
+                    realized_pnl=pnl,
+                    closed_at=datetime.now(timezone.utc).isoformat(),
+                )
+            except Exception:
+                logger.warning("could not record the exit in the trade journal",
+                               exc_info=True)
+
+        # 2. Update ML SGD predictor with return weighting (§17)
+        #
+        # AI6: what R means is different here than it is to the bandit, and the two
+        # must not be treated alike. To the bandit, `rewards` is a RECORDED quantity
+        # denominated in R, so an unknown R has to withhold it. Here R is only the
+        # WEIGHT on the gradient (`return_weight = ... abs(float(r_multiple or 1.0))`)
+        # -- a hyperparameter of the update, not a datum anything later reads as "this
+        # trade made 1R". The label being learned is `is_win`, which is measured
+        # regardless.
+        #
+        # So an unknown R takes the standard step: the argument is OMITTED, letting
+        # `update_online`'s declared default apply. It must not be *passed* as None,
+        # because the implementation coerces it and an explicit None would be
+        # indistinguishable from a measured +1R. Skipping the update entirely would
+        # throw away a real labelled sample to avoid guessing a step size.
+        # An unmeasured outcome is not a label. Training on `is_win=None` would teach
+        # the model that a data gap is a loss.
+        # Forward tests run their own pre-registered rules; their closes must not feed the
+        # main engine's shadow learners, circuit breaker or loss cooldown.
+        if regime_name == "FORWARD_TEST" or self._is_forward_test_ticket(ticket):
+            if new_equity > 0:
+                self.drawdown_guard.update_equity_benchmarks(new_equity, float(data.get("balance", new_equity)))
+            logger.info("Forward-test close #%s kept out of main-engine learning and breakers.", ticket)
+            return
+        if pending and "features" in pending and is_win is not None:
+            # Shadow only: the live model is frozen until a validated promotion.
+            if r_multiple is None:
+                self.ml_predictor_shadow.update_online(pending["features"], is_win)
+            else:
+                self.ml_predictor_shadow.update_online(pending["features"], is_win, r_multiple=r_multiple)
+
+        # 3. Update Multi-Armed Bandit with Thompson Sampling (§17)
+        #
+        # AI6: the bandit gets the trade even when R is unknown, because the
+        # win/loss IS measured — only the magnitude is not. `record_outcome` takes
+        # None to mean "no reward magnitude", which withholds the R-denominated
+        # term instead of fabricating one. (Passing None used to be coerced to +1R
+        # by `float(r_multiple or 1.0)`, so an unmeasured trade was banked as a
+        # winning one.)
+        # A bandit reward of None is not a reward. Skipping keeps an unmeasured close
+        # from being counted as a loss against the strategy that produced it.
+        if is_win is not None:
+            self.strategy_bandit_shadow.record_outcome(
+                strategy=strategy,
+                is_win=is_win,
+                r_multiple=r_multiple,
+                regime=regime_name,
+                style=trade_style
+            )
+
+        # 4. Update Circuit Breaker, Loss Cooldown & Drawdown Guard
+        trade_symbol = pending.get("symbol", data.get("symbol", "")) if pending else data.get("symbol", "")
+        # The dangerous one: `is_win == 1` was False for an unmeasured close, so a
+        # data gap registered as a LOSS and could help trip the circuit breaker on
+        # losses that were never observed. Withhold the sample instead.
+        if is_win is not None:
+            self.circuit_breaker.record_trade_result(
+                is_win == 1,
+                symbol=trade_symbol,
+                regime=regime_name,
+                r_multiple=r_multiple,
+            )
+            risk_eng = getattr(self, "risk_engine", None)
+            if risk_eng and hasattr(risk_eng, "loss_cooldown"):
+                risk_eng.loss_cooldown.record_trade_result(
+                    pnl=pnl or 0.0,
+                    is_win=(is_win == 1),
+                    symbol=trade_symbol,
+                    current_date=datetime.now(timezone.utc).date().isoformat(),
+                    r_multiple=r_multiple,
+                )
+        if new_equity > 0:
+            self.drawdown_guard.update_equity_benchmarks(new_equity, float(data.get("balance", new_equity)))
+
+        # 5. The confidence curve is no longer refit live (learning governance
+        # 2026-11-16): a curve fitted on the last 50 trades moved the live
+        # probability after every close with no validation. Calibration is fitted
+        # offline and promoted like any other model.
+
+        # AI6: `None` must be printed as UNKNOWN. Formatting it with `%.2f`/`{:.2f}`
+        # would render the string "None" and, in the old code, the value was
+        # invented outright — either way the log claimed a measurement that the
+        # learning loop did not have.
+        r_display = "UNKNOWN" if r_multiple is None else f"{r_multiple:+.2f}R"
+        pnl_display = "UNKNOWN" if pnl is None else f"${pnl:.2f}"
+        logger.info(
+            f"🔄 Closed-trade self-learning loop completed for #{ticket}: "
+            f"PnL={pnl_display}, Win={is_win}, R={r_display}, Strat={strategy}, Regime={regime_name}, Style={trade_style}"
+        )
+
+    @staticmethod
+    def _df_to_candles(df) -> List[Dict[str, Any]]:
+        if df is None or not hasattr(df, "empty") or df.empty:
+            return []
+        try:
+            recs = df.tail(120).to_dict("records")
+        except Exception:
+            return []
+        out: List[Dict[str, Any]] = []
+        for r in recs:
+            out.append({
+                "open": float(r.get("Open", r.get("open", 0.0))),
+                "high": float(r.get("High", r.get("high", 0.0))),
+                "low": float(r.get("Low", r.get("low", 0.0))),
+                "close": float(r.get("Close", r.get("close", 0.0))),
+                "volume": float(r.get("Volume", r.get("volume", 0.0))),
+            })
+        return out
+
+    @staticmethod
+    def _first_untrusted_frame(mtf_data) -> Tuple[Optional[str], Optional[str], float]:
+        """First role we must not reason on, with the reason and age.
+
+        Returns ``(role, reason, age_sec)`` where ``reason`` is ``"stale"`` or
+        ``"unverifiable_age"``; ``(None, None, 0.0)`` when every frame is usable.
+        """
+        from jarvis.market.data_feed import first_untrusted_frame
+
+        return first_untrusted_frame(mtf_data)
+
+    @staticmethod
+    def _first_unusable_frame(mtf_data) -> Tuple[Optional[str], Optional[str]]:
+        """First role whose frame is not real broker data, with its source."""
+        from jarvis.market.data_feed import first_unusable_frame
+
+        return first_unusable_frame(mtf_data)
+
+    def _is_own_position(self, pos) -> bool:
+        """True when the position carries this bot's magic number."""
+        own = getattr(self.mt5_client, "magic_number", None)
+        return not isinstance(own, int) or getattr(pos, "magic", None) == own
+
+    def _manage_inline_trailing(self, positions, context) -> None:
+        """Inline trail / time-stop for open positions when the PositionMonitor is not running."""
+        for pos in positions:
+            if not self._is_own_position(pos):
+                continue  # never trail/close a manual or foreign-EA position
+            try:
+                manage_res = self.order_manager.manage_position(pos, context)
+                if manage_res.get("should_close"):
+                    logger.info(
+                        f"⏰ TIME_STOP (inline trail): closing #{pos.ticket} "
+                        f"({pos.symbol} {pos.type}) — {manage_res.get('close_reason', '')}"
+                    )
+                    res = self.mt5_client.close_position(ticket=pos.ticket)
+                    self._label_close({"ticket": pos.ticket, **(res or {})}, "INLINE_TIME_STOP")
+                    continue
+                if manage_res.get("modified"):
+                    self.mt5_client.modify_position(
+                        ticket=pos.ticket,
+                        sl=manage_res["new_sl"],
+                        tp=manage_res["new_tp"]
+                    )
+            except Exception as e:
+                logger.error(f"Error trailing position #{pos.ticket}: {e}", exc_info=True)
+
+    @staticmethod
+    def _label_close(res, reason: str) -> None:
+        """Record why the ENGINE closed a position (else MT5 reports a bare 'ENGINE' close)."""
+        if not (isinstance(res, dict) and res.get("status") in ("CLOSED", "PARTIALLY_CLOSED") and res.get("ticket")):
+            return
+        try:
+            from jarvis.data.database import TRADE_DB
+            TRADE_DB.set_exit_reason(res["ticket"], reason)
+        except Exception as exc:
+            logger.warning(f"Could not record exit reason {reason} for #{res.get('ticket')}: {exc}")
+
+    def _quarantine_veto(self, symbol, strategy) -> str:
+        """``STRATEGY_QUARANTINE: ...`` when the live ledger condemns (symbol, strategy), else ""."""
+        if not strategy:
+            return ""
+        try:
+            from jarvis.execution.strategy_quarantine import expectancy_state, ledger_modes
+            from jarvis.intelligence.auto_style import strat_name
+
+            strat = strat_name(strategy)
+            canon = _resolve_sym(symbol).canonical
+            for _m in ledger_modes(self.mode):
+                st = expectancy_state(canon, strat, execution_mode=_m)
+                if st.get("quarantined"):
+                    return f"STRATEGY_QUARANTINE: {strat} n={st['n']} exp={float(st['expectancy_r']):+.2f}R"
+        except Exception as exc:  # fail closed: an unverifiable ledger is not a clean bill
+            logger.warning("Strategy quarantine check failed for %s: %s", symbol, exc)
+            return f"STRATEGY_QUARANTINE: check failed ({type(exc).__name__})"
+        return ""
+
+    def _ladder_verdict(self, symbol: str, side: Any) -> Optional[Dict[str, Any]]:
+        """The M1-to-D1 read applied to this side, plus the mode it runs in (shadow | enforce).
+        None when the ladder is off or there is no side. No read (a frame missing) is a veto in
+        enforce mode: nothing is filled in."""
+        from jarvis.market import mtf_ladder as _ml
+        mode = _ml.ladder_mode(self.mode)
+        if mode == "off" or str(side or "").upper() not in ("BUY", "SELL"):
+            return None
+        lad = self._ladder_cache.get(symbol)
+        if lad is None:
+            try:
+                from jarvis.market.data_feed import first_untrusted_frame, first_unusable_frame
+
+                def _trusted(s, tf):
+                    # Fabricated, stale or unverifiable bars are no read (a veto in enforce mode).
+                    df = self.data_feed.fetch_rates(s, timeframe=tf, num_bars=_ml.BARS)
+                    bad = first_unusable_frame({tf: df})[0] or first_untrusted_frame({tf: df})[0]
+                    return None if bad else df
+                lad = _ml.read_ladder(_trusted, symbol) or {}
+            except Exception as e:  # noqa: BLE001
+                logger.warning("MTF ladder read failed for %s: %s", symbol, e)
+                lad = {}
+            self._ladder_cache[symbol] = lad
+        v = _ml.verdict(lad, side) or {"side_score": None, "tier": "unavailable", "mult": 0.0, "veto": True}
+        v = _ml.hold_veto(self._ladder_against, symbol, str(side).upper(), v, time.monotonic())
+        return {**v, "mode": mode, "score": lad.get("score"), "frames": lad.get("frames")}
+
+    def _dispatch_vetoes(self, symbol, prof, profile_lookup_failed, is_session_blackout,
+                         premium_offwindow_elite, gov_sym_dir, tf_conflict, is_exec_style_match,
+                         strategy=None) -> List[str]:
+        """Reasons an arbiter dispatch must not place this order (empty list = none)."""
+        vetoes: List[str] = []
+        if profile_lookup_failed:
+            vetoes.append("PROFILE_LOOKUP_FAILED")
+        if not is_exec_style_match:
+            vetoes.append("STYLE_FILTER")
+        if is_session_blackout and not premium_offwindow_elite:
+            vetoes.append("SESSION_BLACKOUT")
+        if _rollover_cutoff_active(datetime.now(timezone.utc)):
+            vetoes.append("ROLLOVER_FLAT: no new engine entry this close to the 17:00 New York rollover")
+        window = getattr(prof, "allowed_utc_hours", None) if prof is not None else None
+        if (window and getattr(prof, "session_restriction", False)
+                and not getattr(prof, "premium_window_exception", False)
+                and not (window[0] <= datetime.now(timezone.utc).hour < window[1])):
+            vetoes.append("PROFILE_SESSION_WINDOW")
+        if gov_sym_dir is not None and getattr(gov_sym_dir, "status", None) == "PAUSED":
+            vetoes.append(f"LLM_GOVERNOR_PAUSED: {getattr(gov_sym_dir, 'reason', '')}")
+        if tf_conflict:
+            vetoes.append(f"TIMEFRAME_CONFLICT: {tf_conflict}")
+        quarantine = self._quarantine_veto(symbol, strategy)
+        if quarantine:
+            vetoes.append(quarantine)
+        cap = int(getattr(SETTINGS.trading, "max_daily_entries_per_symbol", 4) or 4)
+        if cap > 0 and not premium_offwindow_elite and self._count_entries_today(symbol, mode=self.mode) >= cap:
+            vetoes.append("DAILY_ENTRY_CAP")
+        return vetoes
+
+    @staticmethod
+    def _is_forward_test_ticket(ticket) -> bool:
+        """True when the ledger row for `ticket` was written by a forward test."""
+        if not ticket:
+            return False
+        try:
+            import sqlite3 as _sq
+            from jarvis.data.database import TRADE_DB
+
+            path = getattr(TRADE_DB, "db_path", None)
+            if not path or path == ":memory:":
+                return False
+            conn = _sq.connect(f"file:{path}?mode=ro", uri=True, timeout=5.0)
+            try:
+                row = conn.execute(
+                    "SELECT 1 FROM executed_trades WHERE (ticket = ? OR position_id = ?) "
+                    "AND regime = 'FORWARD_TEST' LIMIT 1", (ticket, ticket)).fetchone()
+                return row is not None
+            finally:
+                conn.close()
+        except Exception as e:
+            logger.warning(f"forward-test lookup failed for #{ticket}: {e}")
+            return False
+
+    @staticmethod
+    def _count_entries_today(symbol: str, mode: Optional[str] = None) -> int:
+        """Rows written for this symbol since 00:00 UTC today, mode-scoped ledger basis.
+        An order the broker never filled (closed with no exit price and no P&L, the shape
+        sync_mt5_history stamps on cancelled/expired orders) is not an entry.
+
+        Used by the daily entry cap. Read-only on the canonical trade DB; any
+        failure returns 10**9 (fails closed — an unknown count must not let the
+        cap be exceeded), so a DB outage blocks new entries for that cycle.
+        """
+        try:
+            from jarvis.data.database import TRADE_DB
+
+            path = getattr(TRADE_DB, "db_path", None)
+            if not path or path == ":memory:":
+                return 0
+            today_prefix = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            patterns = [f"{today_prefix}%"]
+            import sqlite3 as _sq
+
+            conn = _sq.connect(f"file:{path}?mode=ro", uri=True, timeout=5.0)
+            try:
+                canon = str(symbol).upper().strip()
+                if mode:
+                    row = conn.execute(
+                        "SELECT COUNT(*) FROM executed_trades "
+                        "WHERE ticket IS NOT NULL AND (symbol = ? OR symbol = ?) "
+                        "AND timestamp LIKE ? AND lower(execution_mode) = ? "
+                        "AND COALESCE(regime, '') != 'FORWARD_TEST' "
+                        + _NEVER_FILLED_SQL,
+                        (canon, str(_resolve_sym(symbol).canonical).upper(), patterns[0], str(mode).lower().strip()),
+                    ).fetchone()
+                else:
+                    row = conn.execute(
+                        "SELECT COUNT(*) FROM executed_trades "
+                        "WHERE ticket IS NOT NULL AND (symbol = ? OR symbol = ?) "
+                        "AND timestamp LIKE ? AND COALESCE(regime, '') != 'FORWARD_TEST' "
+                        + _NEVER_FILLED_SQL,
+                        (canon, str(_resolve_sym(symbol).canonical).upper(), patterns[0]),
+                    ).fetchone()
+                return int(row[0]) if row else 0
+            finally:
+                conn.close()
+        except Exception as e:
+            # Fail closed: an unknown count must not let the cap be exceeded.
+            logger.warning(f"daily entry count unavailable for {symbol}: {e}; treating cap as reached")
+            return 10**9
+
+    # ── Calibrated entry authority ──────────────────────────────────────────
+    #
+    # ``jarvis.execution.entry_policy`` implements the out-of-sample calibrated
+    # replacement for the legacy 29-check gate stack, and
+    # ``config/winrate_profiles.json`` holds 16 calibrated symbol profiles that
+    # ``tools/calibrate_winrate.py`` wrote. Both ends existed; nothing joined
+    # them. Live entry selection therefore still ran on the legacy stack, which
+    # is the exact stack ``entry_policy`` documents as unvalidated and
+    # value-destroying -- and the calibration that could have replaced it was
+    # only ever read by offline analysis scripts.
+    #
+    # The wire below is gated on ``trading.use_calibrated_entry_policy`` and
+    # defaults to OFF. Enabling it is a trading decision, not a bug fix: 11 of
+    # the 16 profiles on disk carry a NEGATIVE out-of-sample expectancy, so the
+    # policy refuses most of the universe.
+
+    def _calibrated_route_allows(self, candidate) -> bool:
+        """True when trading.calibrated_policy_trader is on and the calibrated policy allows this
+        SWING candidate (the style its profile was calibrated on). Never raises into the dispatch loop."""
+        try:
+            if not bool(getattr(SETTINGS.trading, "calibrated_policy_trader", False)):
+                return False
+            if str(getattr(candidate, "trade_style", "")).upper() != "SWING":
+                return False
+            dobj = getattr(candidate, "decision_obj", None)
+            if dobj is None or getattr(dobj, "bias", "") not in ("BUY", "SELL"):
+                return False
+            regime = getattr(dobj, "regime", None)
+            if regime is None:
+                return False
+            entry = self._calibrated_entry_decision(_resolve_sym(candidate.symbol).canonical, dobj, regime, route=True)
+            return bool(entry is not None and entry.allowed)
+        except Exception as exc:
+            logger.debug(f"calibrated route check failed for {getattr(candidate, 'symbol', '?')}: {exc}")
+            return False
+
+    def _sb_lock(self) -> threading.Lock:
+        lock = self.__dict__.get("_style_bias_lock")
+        if lock is None:
+            lock = self.__dict__.setdefault("_style_bias_lock", threading.Lock())
+        return lock
+
+    def _calibrated_profile(self, symbol: str, route: bool = False):
+        """This symbol's calibrated profile, or None when none applies. `route`: the calibrated route has its
+        own switch (calibrated_policy_trader), so it works with the policy off for the other entries."""
+        if not route and not bool(getattr(SETTINGS.trading, "use_calibrated_entry_policy", False)):
+            return None
+        with self._sb_lock():
+            first = self._wr_profiles is None
+            self._wr_profiles = load_profiles()  # mtime-cached: recalibrations apply without a restart
+            profiles = self._wr_profiles
+        if first:
+            logger.info(
+                "calibrated entry policy ACTIVE: %d symbol profiles loaded",
+                len(profiles),
+            )
+        if not profiles:
+            return None
+        canonical = str(_resolve_sym(symbol).canonical).upper()
+        return profiles.get(canonical) or profiles.get(str(symbol).upper())
+
+    def _calibrated_entry_decision(self, symbol: str, decision: Any, regime: Any, route: bool = False):
+        """The calibrated policy's verdict, or None when it is not the authority.
+
+        None is not "allowed" -- it is "this policy did not decide", which leaves
+        the legacy gate verdict in force. Conflating the two is how a missing
+        calibration would silently become a permission to trade.
+        """
+        profile = self._calibrated_profile(symbol, route)
+        if profile is None:
+            return None
+
+        primary = getattr(regime, "primary_regime", regime)
+        regime_name = str(getattr(primary, "value", primary))
+        # The same score the profile was calibrated on (signal_scan writes "score" from
+        # model_confidence). max(confidence, ai_score/100) was looser than anything validated.
+        attr = _CALIBRATED_SCORE_ATTR.get(getattr(profile, "score_col", "score"), "model_confidence")
+        score_val = float(getattr(decision, attr, 0.0) or 0.0)
+        # Same verdict as the risk engine (holdout included), so the route never says PASS
+        # for a symbol authorize_execution will refuse.
+        from jarvis.backtesting.exit_geometry import deployment_refusal
+        refusal = deployment_refusal(symbol, "SWING") if route else deployment_refusal(symbol)
+        if refusal:
+            return EntryDecision(allowed=False, reason=refusal, score=score_val, regime=regime_name)
+        return evaluate_entry(
+            quality_gate=getattr(decision, "quality_gate", None),
+            score=score_val,
+            regime=regime_name,
+            profile=profile,
+        )
+
+    @staticmethod
+    def _mark_risk_refusal(decision, auth_res: dict) -> None:
+        """A risk-engine refusal must be visible on the decision.
+
+        The decision engine had already said EXECUTE, and nothing reset it, so the
+        radar kept showing "SELL READY / gate passed" for a trade the risk engine
+        refused every cycle (e.g. gold: min-lot risk $48.89 over its $28 cap).
+        """
+        if decision is None or getattr(decision, "decision", None) != "EXECUTE":
+            return
+        reasons = auth_res.get("reasons") or [auth_res.get("reason") or "Risk constraints"]
+        decision.decision = "WAIT"
+        decision.execution_authorized = False
+        waiting = getattr(decision, "waiting_reasons", None)
+        if isinstance(waiting, list):
+            for r in reasons:
+                tagged = f"RISK: {r}"
+                if tagged not in waiting:
+                    waiting.append(tagged)
+
+    def _is_unsplittable_book(
+        self,
+        entry_price: float,
+        stop_loss: float,
+        equity: float,
+        spec: Any,
+        volume_min: float,
+    ) -> bool:
+        """True when the candidate book degrades to a single all-or-nothing lot.
+
+        A split needs the position to survive as partial + runner, which demands
+        the expected (post-shrink) volume to reach 2x the broker minimum. When
+        the risk-parity ideal — discounted by a representative anchor/confidence
+        shrink of 0.55 — falls below that floor, the trade executes as one
+        min-lot book: no partial can be banked, so sub-2R geometry cannot
+        compound (the measured 208 SL vs 52 TP failure mode).
+        """
+        try:
+            entry_price = float(entry_price)
+            stop_loss = float(stop_loss)
+            equity = float(equity)
+            volume_min = float(volume_min)
+            pip_value = float(getattr(spec, "pip_value_per_lot", 0.0) or 0.0)
+            pip_size = float(getattr(spec, "pip_size", 0.0) or 0.0)
+            if equity <= 0 or pip_value <= 0 or pip_size <= 0 or entry_price <= 0 or stop_loss <= 0:
+                return False
+            sl_pips = abs(entry_price - stop_loss) / pip_size
+            if sl_pips <= 0:
+                return False
+            base_pct = float(getattr(self.risk_engine, "max_risk_per_trade_pct", 0.5) or 0.5)
+            if equity < 250.0:
+                pct = max(2.0, min(base_pct * 4.0, 2.5))
+            elif equity < 500.0:
+                pct = max(1.5, min(base_pct * 3.0, 2.0))
+            elif equity < 1000.0:
+                pct = max(1.0, min(base_pct * 2.0, 1.5))
+            else:
+                pct = base_pct
+            budget = equity * (pct / 100.0)
+            ideal_lots = budget / (sl_pips * pip_value)
+            # If ideal lots allow at least 2 minimum lots (e.g. >= 0.02), book is splittable
+            return ideal_lots < (2.0 * max(volume_min, 0.01) - 1e-6)
+        except Exception:
+            return False
+
+    def _apply_stop_and_reverse_if_eligible(
+        self,
+        decision: Any,
+        context: Optional[Any],
+        active_sym_positions: List[Any],
+        positions: List[Any],
+        canonical_sym: str,
+        entry_override: bool = False,
+        pre_authorize_fn: Optional[Callable[[List[Any]], bool]] = None,
+    ) -> Tuple[List[Any], List[Any], bool]:
+        """
+        Institutional Stop-and-Reverse (SAR) Protocol:
+        When the AI resolves a high-conviction setup in the OPPOSITE direction of an active trade,
+        and the opposing trade is in profit (to bank it) or failing (to cut loss early),
+        pre-verifies authorization, closes the opposing trade, and allows clean reversal execution.
+        """
+        def _get_pos_side(p: Any) -> str:
+            raw = getattr(p, "side", getattr(p, "type", "BUY"))
+            if isinstance(raw, int):
+                return "BUY" if raw == 0 else "SELL"
+            return str(raw or "BUY").upper()
+
+        opposing_positions = [
+            p for p in active_sym_positions
+            if _get_pos_side(p) != str(getattr(decision, "bias", "")).upper()
+            and self._is_own_position(p)
+        ]
+        if not opposing_positions:
+            return active_sym_positions, positions, False
+
+        opp_pos = opposing_positions[0]
+        opp_open_price = float(getattr(opp_pos, "open_price", 0.0) or 0.0)
+        opp_sl_price = float(getattr(opp_pos, "sl", 0.0) or 0.0)
+        atr_val = getattr(getattr(context, "volatility", None), "atr", 1.0) or 1.0 if context else 1.0
+        opp_risk_dist = abs(opp_open_price - opp_sl_price) if opp_sl_price > 0 else (atr_val * 2.0)
+        cur_price_val = float(getattr(context, "current_price", opp_open_price) or opp_open_price) if context else opp_open_price
+        opp_r = ((cur_price_val - opp_open_price) if _get_pos_side(opp_pos) == "BUY" else (opp_open_price - cur_price_val)) / max(opp_risk_dist, 1e-6)
+
+        opp_open_time = getattr(opp_pos, "open_time", None)
+        opp_age_sec = 0.0
+        if opp_open_time:
+            try:
+                if isinstance(opp_open_time, str):
+                    open_dt = datetime.fromisoformat(opp_open_time.replace("Z", "+00:00")) if "T" in opp_open_time else datetime.strptime(opp_open_time, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+                elif isinstance(opp_open_time, datetime):
+                    open_dt = opp_open_time if opp_open_time.tzinfo else opp_open_time.replace(tzinfo=timezone.utc)
+                else:
+                    open_dt = None
+                if open_dt:
+                    opp_age_sec = max(0.0, (datetime.now(timezone.utc) - open_dt).total_seconds())
+            except Exception:
+                opp_age_sec = 0.0
+
+        opp_comment = str(getattr(opp_pos, "comment", "") or "").upper()
+        opp_is_swing = "SWNG" in opp_comment or "SWING" in opp_comment
+        opp_is_day = "DAY" in opp_comment or "INTRADAY" in opp_comment
+        new_is_scalp = str(getattr(decision, "trade_style", "")).upper() == "SCALP"
+
+        has_breathing_room = (opp_age_sec >= (300.0 if new_is_scalp else 600.0)) or (opp_r <= -0.50) or (opp_r >= 0.35)
+        horizon_allowed = not (new_is_scalp and (opp_is_swing or opp_is_day))
+        conf_val = float(getattr(decision, "model_confidence", 0.0) or 0.0)
+        ev_val = float(getattr(decision, "expected_value", 0.0) or 0.0)
+        rr_val = float(getattr(decision, "risk_reward_ratio", 0.0) or 0.0)
+        adv_pen = float(getattr(decision, "adversarial_penalty", 0.0) or 0.0)
+        order_type_u = str(getattr(decision, "order_type", "MARKET") or "MARKET").upper()
+        is_market_ready = order_type_u == "MARKET"
+        _sess_obj = getattr(context, "session", None) if context else None
+        _sess_prime = getattr(_sess_obj, "is_prime_session", True) if _sess_obj is not None else True
+        is_prime = _sess_prime if isinstance(_sess_prime, bool) else True
+        min_sar_conf = 0.52 if is_prime else 0.62
+
+        # Never bypass confidence/adversarial/RR hurdles via entry_override; also avoid
+        # closing an active trade at a loss only to submit a speculative resting LIMIT.
+        high_conviction = (
+            conf_val >= min_sar_conf
+            and ev_val >= 0.40
+            and rr_val >= 1.50
+            and adv_pen <= 30.0
+            and (is_market_ready or opp_r <= -0.50)
+        )
+        opp_is_failing_or_banking = (opp_r >= 0.35) or (opp_r <= -0.35)
+
+        is_flip_eligible = (
+            high_conviction
+            and has_breathing_room
+            and horizon_allowed
+            and opp_is_failing_or_banking
+        )
+        if not is_flip_eligible:
+            return active_sym_positions, positions, False
+
+        if pre_authorize_fn is not None:
+            simulated_positions = [p for p in positions if p.ticket != opp_pos.ticket]
+            if not pre_authorize_fn(simulated_positions):
+                logger.info(
+                    "🔄 STOP-AND-REVERSE aborted before closing #%s: incoming %s %s failed pre-authorization.",
+                    opp_pos.ticket, canonical_sym, getattr(decision, "bias", ""),
+                )
+                return active_sym_positions, positions, False
+
+        _flip_action = "PROFIT HARVEST" if opp_r >= 0.35 else "STOP INVALIDATION"
+        logger.info(
+            f"🔄 STOP-AND-REVERSE ({_flip_action}): High-conviction {getattr(decision, 'bias', 'TRADE')} signal "
+            f"({conf_val*100:.1f}%, EV=${ev_val:.2f}) "
+            f"closes opposing #{opp_pos.ticket} {getattr(opp_pos, 'symbol', canonical_sym)} {getattr(opp_pos, 'type', '')} ({opp_r:+.2f}R, age={opp_age_sec:.0f}s). "
+            f"Executing clean position reversal into {getattr(decision, 'bias', '')}."
+        )
+        close_res = self.mt5_client.close_position(opp_pos.ticket)
+        if close_res and close_res.get("status") == "CLOSED":
+            self._label_close({"ticket": opp_pos.ticket, **close_res}, "STOP_AND_REVERSE")
+            active_sym_positions = [p for p in active_sym_positions if p.ticket != opp_pos.ticket]
+            positions = [p for p in positions if p.ticket != opp_pos.ticket]
+            # The pre-send check reads this book; the next broker sync is up to a second away.
+            self.state_manager.update_positions([p for p in self.state_manager.positions if p.ticket != opp_pos.ticket])
+            self._last_execution_time[canonical_sym] = 0.0
+            return active_sym_positions, positions, True
+
+        return active_sym_positions, positions, False
+
+    def _make_hold_decision(self, symbol: str, reason: str, strategy: str = "FILTER") -> Any:
+        """Constructs an institutional HOLD DecisionObject with explicit reasoning recorded in StateManager."""
+        from jarvis.data.schemas import DecisionObject, RegimeOutput, MarketRegime, TradeQualityGateResult
+        return DecisionObject(
+            symbol=symbol,
+            timestamp=datetime.now(timezone.utc),
+            regime=RegimeOutput(primary_regime=MarketRegime.RANGE, probabilities={}, confidence=0.0),
+            bias="NEUTRAL",
+            probabilities={"BUY": 0.33, "SELL": 0.33, "HOLD": 0.34},
+            strategy=strategy,
+            entry_price=0.0,
+            stop_loss=0.0,
+            take_profit=0.0,
+            risk_reward_ratio=0.0,
+            calculated_risk_percent=0.0,
+            expected_value=0.0,
+            model_confidence=0.0,
+            adversarial_penalty=0.0,
+            invalidation_levels=[],
+            bull_case=[],
+            bear_case=[],
+            risk_factors=[reason],
+            quality_gate=TradeQualityGateResult(passed=False, checks={}, failing_reasons=[reason]),
+            decision="HOLD",
+            execution_authorized=False,
+            rejection_reasons=[reason],
+            ai_score=0.0,
+        )
+
+    def run_cycle_for_symbol(self, symbol: str, trade_style: Optional[str] = None,
+                             dry_run: bool = False) -> Dict[str, Any]:
+        """Executes a single end-to-end analytical and decision cycle for a target symbol and trade style.
+
+        ``dry_run=True`` runs the whole analytical path — data, context, regime,
+        analysts, decision, sizing and every authorization gate — but performs no
+        side effects: no position trailing, no order submission, no risk
+        reservation, no learning record. It exists so the auto-selection endpoint
+        can ask "what would you do right now?" without doing it.
+        """
+        active_trade_style = (trade_style or self.trade_style or "SWING").upper()
+        _phase_ret = self._cycle_prechecks(symbol, active_trade_style, dry_run)
+        if not isinstance(_phase_ret, PhaseDone):
+            return _phase_ret
+        _prof, _is_premium_profile, _profile_lookup_failed = _phase_ret
+        _phase_ret = self._cycle_fetch_frames(symbol, active_trade_style, dry_run)
+        if not isinstance(_phase_ret, PhaseDone):
+            return _phase_ret
+        mtf_data = _phase_ret[0]
+        gov_sym_dir, context, regime = self._cycle_context_and_regime(symbol, mtf_data, active_trade_style)
+        _phase_ret = self._cycle_direction_and_analysts(context, regime, active_trade_style, symbol, dry_run)
+        if not isinstance(_phase_ret, PhaseDone):
+            return _phase_ret
+        analyst_reports, devil_report = _phase_ret
+
+        # 5. Evaluate Decision with Expected Value & Quality Gate
+        account = self.state_manager.account or self.mt5_client.get_account_snapshot()
+        dd_pct = 0.0
+        if account and account.balance > 0 and account.equity < account.balance:
+            dd_pct = ((account.balance - account.equity) / account.balance) * 100.0
+        # Instrumented: `evaluate` is the one call that decides whether money
+        # moves, and it was entirely unmeasured — its duration, and how often it
+        # raised or refused, were both invisible. `_outcome` starts as "error" so
+        # the counter is correct even if the engine raises; the `finally` runs
+        # before the exception leaves this block.
+        _decision_timer = DECISION_LATENCY.time(style=active_trade_style)
+        _outcome = "error"
+        try:
+            # shortcut: unknown equity still scores the setup on a stand-in balance (dollar fields only);
+            # execution fails closed on unknown equity, so no order is sized from it.
+            active_equity = float(account.equity if account and account.equity > 0 else 10000.0)
+            # EV and levels use the risk the order takes. The old equity tiers (2% / 1.5% / 0.5%)
+            # disagreed with sizing above $500 (0.5% scored, up to 1% sent) — audit 2026-12-08, M4.
+            active_risk_pct = float(getattr(self.risk_engine, "max_risk_per_trade_pct", 1.0) or 1.0)
+
+            with _decision_timer:
+                decision = self.decision_engine.evaluate(
+                    context, regime, analyst_reports, devil_report,
+                    account_balance=active_equity,
+                    risk_per_trade_pct=active_risk_pct,
+                    current_drawdown_pct=dd_pct,
+                    mtf_data=mtf_data,
+                    recent_candles=self._df_to_candles(mtf_data.get("primary") if isinstance(mtf_data, dict) else None),
+                    trade_style=active_trade_style
+                )
+                _outcome = "trade" if getattr(decision, "execution_authorized", False) else "no_trade"
+        finally:
+            DECISION_EVALUATIONS.inc(style=active_trade_style, outcome=_outcome)
+            log_event(
+                logger,
+                # no_trade/refused at DEBUG: one line per symbol x style per sweep was ~15% of the log
+                logging.ERROR if _outcome == "error" else (logging.INFO if _outcome == "trade" else logging.DEBUG),
+                "decision_evaluated",
+                f"{symbol}: {_outcome}",
+                symbol=symbol,
+                style=active_trade_style,
+                outcome=_outcome,
+                duration_ms=_decision_timer.elapsed_ms,
+            )
+        self.state_manager.record_decision(symbol, decision)
+        sym_info, auth_res, canonical_sym, style_cd = self._cycle_authorize_entry(
+            active_trade_style, symbol, decision, regime, _prof, dry_run, context, _is_premium_profile,
+            gov_sym_dir, account, _profile_lookup_failed
+        )
+        exec_res = self._cycle_execute(
+            dry_run, auth_res, decision, account, sym_info, canonical_sym, style_cd, context,
+            active_trade_style
+        )
+
+        result = {
+            "symbol": symbol,
+            "trade_style": active_trade_style,
+            "decision": decision,
+            "context": context,
+            "authorized": auth_res.get("authorized", False),
+            # The risk engine reports a `reasons` list; backstops set `reason`.
+            "auth_reason": auth_res.get("reason") or "; ".join(auth_res.get("reasons") or []),
+            "dry_run": bool(dry_run),
+            "execution": exec_res
+        }
+        from jarvis.observability import decision_journal
+        decision_journal.record(result)
+        return result
+
+    def _cycle_prechecks(self, symbol, active_trade_style, dry_run):
+        """Steps 1a / 1b: profile session window and the daily entry cap."""
+
+        # 1a. Profile session window short-circuit (2026-10-20).
+        #
+        # Gold traded all day on 2026-10-20 because the pre-window cycles still
+        # ran the entire analytical pipeline and the entry policy overrode the
+        # failing window gate (fixed in entry_policy.py). This short-circuits
+        # the same waste from the other side: a symbol whose profile enforces a
+        # session window and nothing needs managing for it right now gets no
+        # context build, no analysts, no regime, no gate stack — none of which
+        # can change the answer. Open positions or resting pendings keep the
+        # full path so the in-line trailing block and the frozen-order cleanup
+        # still run.
+        _prof = None
+        _is_premium_profile = False
+        _profile_lookup_failed = False
+        try:
+            from jarvis.intelligence.symbol_profile_config import get_symbol_profile_config as _gspc
+            _prof = _gspc(symbol)
+            if _prof is not None:
+                _is_premium_profile = bool(getattr(_prof, "premium_window_exception", False))
+            if (_prof is not None and getattr(_prof, "session_restriction", False)
+                    and getattr(_prof, "allowed_utc_hours", None)):
+                _w_start, _w_end = _prof.allowed_utc_hours
+                _now_h = datetime.now(timezone.utc).hour
+                if not (_w_start <= _now_h < _w_end):
+                    # 2026-10-20 premium exception: profiles that opt into
+                    # premium_window_exception (gold) keep running the FULL
+                    # analytical pipeline on every cycle even when the session
+                    # window is closed. The off-window entry bar is enforced
+                    # downstream (decision-engine gate: blended score >= the
+                    # profile's premium floor), so the engine always has a
+                    # live radar on these symbols and an elite A+ setup is
+                    # never missed — while the ordinary off-hours chop is
+                    # still refused at the score gate, keeping the ledger
+                    # finding (off-window gold = bleed) intact.
+                    if not getattr(_prof, "premium_window_exception", False):
+                        _sym_positions = [
+                            p for p in self.state_manager.positions
+                            if _same_canonical(p.symbol, symbol)
+                        ]
+                        _sym_pend = []
+                        try:
+                            for _o in (self.mt5_client.get_pending_orders() or []):
+                                # Pending orders are dicts; getattr() never matched, so a resting
+                                # order never kept the symbol in scan out of its session window.
+                                if _same_canonical(_obj_sym(_o), symbol):
+                                    _sym_pend.append(_o)
+                        except Exception:
+                            _sym_pend = []
+                        if not _sym_positions and not _sym_pend:
+                            DECISION_EVALUATIONS.inc(style=active_trade_style, outcome="refused")
+                            auth_msg = f"PROFILE_SESSION_WINDOW: {symbol} trades {_w_start:02d}:00-{_w_end:02d}:00 UTC only; session window closed"
+                            hold_dec = self._make_hold_decision(symbol, auth_msg, strategy="SESSION_WINDOW")
+                            self.state_manager.record_decision(symbol, hold_dec)
+                            self._journal_skip(symbol, active_trade_style, auth_msg)  # else these skips are invisible
+                            return {
+                                "symbol": symbol,
+                                "trade_style": active_trade_style,
+                                "decision": None,
+                                "context": None,
+                                "authorized": False,
+                                "auth_reason": auth_msg,
+                                "dry_run": bool(dry_run),
+                                "execution": None,
+                                "stale": False,
+                            }
+        except Exception as _prof_exc:
+            # Fail closed: without the profile the session window is unknown.
+            _profile_lookup_failed = True
+            logger.warning("%s: symbol profile lookup failed (%s); entries vetoed this cycle.", symbol, _prof_exc)
+
+        # 1b. Daily entry cap (2026-10-20 profitability audit): 83 gold trades
+        # in days on a micro account churned commission-free but spread-paying
+        # entries with -0.44R expectancy; institutional practice is 1-3 setups
+        # per session per instrument. Cap new entries per symbol per UTC day;
+        # position management and trailing are never touched by this.
+        #
+        # Premium-window profiles (XAUUSD) DEFER the pre-analysis bail: the
+        # user directive is "gold is always checked", and a silent refusal
+        # before the analysis ever runs is exactly the failure mode that
+        # convolved with the closed window to drain the ledger. For them the
+        # cap is enforced POST-analysis (below) — in-session entries still
+        # count, and only an off-window elite setup clears the bar.
+        try:
+            _daily_cap = int(getattr(SETTINGS.trading, "max_daily_entries_per_symbol", 4) or 4)
+            if _daily_cap > 0 and not _is_premium_profile and not dry_run:
+                _today_count = self._count_entries_today(symbol, mode=self.mode)
+                if _today_count >= _daily_cap:
+                    auth_msg = f"DAILY_ENTRY_CAP_REACHED: {_today_count}/{_daily_cap} entries today"
+                    logger.debug("%s: %s; automated entry paused.", symbol, auth_msg)
+                    DECISION_EVALUATIONS.inc(style=active_trade_style, outcome="refused")
+                    hold_dec = self._make_hold_decision(symbol, auth_msg, strategy="DAILY_ENTRY_CAP")
+                    self.state_manager.record_decision(symbol, hold_dec)
+                    self._journal_skip(symbol, active_trade_style, auth_msg)  # else these skips are invisible
+                    return {
+                        "symbol": symbol,
+                        "trade_style": active_trade_style,
+                        "decision": hold_dec,
+                        "context": None,
+                        "authorized": False,
+                        "auth_reason": auth_msg,
+                        "dry_run": bool(dry_run),
+                        "execution": None,
+                        "stale": False,
+                    }
+        except Exception as _cap_exc:
+            # The dispatch veto list re-checks the cap, so a failure here is logged, not hidden.
+            logger.warning("%s: daily entry cap check failed: %s", symbol, _cap_exc)
+        return PhaseDone((_prof, _is_premium_profile, _profile_lookup_failed))
+
+    def _cycle_fetch_frames(self, symbol, active_trade_style, dry_run):
+        """Step 1: fetch the style's frames and refuse stale or fabricated ones."""
+
+        # 1. Fetch Multi-Timeframe Data based on trade_style
+        mtf_data = self.data_feed.fetch_multi_timeframe(symbol, trade_style=active_trade_style)
+
+        # 1b. A frame that claims to be LIVE_MT5 but cannot be shown to be
+        # current must not be reasoned on: a stalled feed yields a decision that
+        # looks entirely valid, which is the worst kind. Two cases block --
+        # STALE (we know it is old) and UNKNOWN-on-a-live-frame (we cannot tell
+        # how old it is, which is not the same statement as "these bars are
+        # synthetic"). MARKET_CLOSED never blocks: a shut market is not a broken
+        # feed, and the session logic already governs that case.
+        bad_role, bad_reason, bad_age = self._first_untrusted_frame(mtf_data)
+        if bad_role:
+            if bad_reason == "stale":
+                detail = f"stale {bad_role} candles ({bad_age:.0f}s old)"
+                # Old bars with no quotes either is a market not trading (holiday / early close,
+                # e.g. US Thanksgiving 2026-11-26), not a broken feed. Both still refuse; only the
+                # diagnosis differs, so the health monitor and the log stop blaming the feed.
+                _tick = None
+                try:
+                    _tick = self.mt5_client.get_tick(symbol)
+                except Exception:  # noqa: BLE001
+                    pass
+                if _tick is not None and float(_tick.get("age_s", 0.0)) > NO_QUOTES_CLOSED_SEC:
+                    detail = f"market not quoting ({_tick['age_s']:.0f}s since last tick)"
+                    _k = (symbol, "no_quotes")
+                    with self._sb_lock():
+                        _log_nq = _k not in self._no_quote_logged
+                        if _log_nq:
+                            self._no_quote_logged.add(_k)
+                    if _log_nq:
+                        logger.info("Not deciding on %s: no quotes for %.0fs (market closed or holiday).",
+                                    symbol, _tick["age_s"])
+                else:
+                    with self._sb_lock():
+                        self._no_quote_logged.discard((symbol, "no_quotes"))
+                    logger.warning(
+                        "Refusing to decide on %s (%s): the %s timeframe frame is STALE "
+                        "(%.0fs old) while the market is open.",
+                        symbol, active_trade_style, bad_role, bad_age,
+                    )
+            else:
+                detail = f"unverifiable {bad_role} candle age"
+                logger.warning(
+                    "Refusing to decide on %s (%s): the %s timeframe frame is stamped "
+                    "LIVE_MT5 but its age cannot be verified, so it cannot be shown to "
+                    "be current.",
+                    symbol, active_trade_style, bad_role,
+                )
+            # No decision was reached at all. Counted, because "the engine is
+            # refusing to decide" is invisible in a log that only shows refusals
+            # as warnings, and indistinguishable from a quiet market in the UI.
+            DECISION_EVALUATIONS.inc(style=active_trade_style, outcome="refused")
+            return {
+                "symbol": symbol,
+                "trade_style": active_trade_style,
+                "decision": None,
+                "context": None,
+                "authorized": False,
+                "auth_reason": detail,
+                "dry_run": bool(dry_run),
+                "execution": None,
+                "stale": True,
+            }
+
+        # 1c. Fabricated bars must not be reasoned on either, but only when the
+        # broker link is actually up. Gating on `terminal_live()` makes this
+        # fire in exactly one case: we have a working terminal and it still
+        # answered nothing for this symbol -- i.e. the broker does not offer it
+        # (`WTI` sits in the default symbol list and is absent at XM, so the feed
+        # was quietly synthesising a WTI series and the platform would have
+        # analysed it as if it were real). With the terminal down we keep the
+        # synthetic frame so the UI still renders, and execution is already
+        # blocked because `get_account_snapshot()` reports login 0.
+        #
+        # `terminal_live()`, not `terminal_ready()`: the latter latches on
+        # success, so a terminal that died mid-session kept this gate firing and
+        # every symbol was refused -- the radar emptied and nothing was traded,
+        # silently. Measured: 6 opportunities became 0.
+        if terminal_live():
+            bad_role, bad_source = self._first_unusable_frame(mtf_data)
+            if not bad_role:
+                with self._sb_lock():
+                    self._unusable_warned.discard((symbol, active_trade_style))  # warn again on the next episode
+            if bad_role:
+                _key = (symbol, active_trade_style)
+                with self._sb_lock():
+                    _log_uu = _key not in self._unusable_warned
+                    if _log_uu:
+                        self._unusable_warned.add(_key)
+                if _log_uu:
+                    logger.warning(
+                        "Refusing to decide on %s (%s): the %s frame is %s, not real "
+                        "market data: a data read timed out, or the broker does not offer this symbol. "
+                        "(Further refusals in this episode are not logged.)",
+                        symbol, active_trade_style, bad_role, bad_source,
+                    )
+                DECISION_EVALUATIONS.inc(style=active_trade_style, outcome="refused")
+                return {
+                    "symbol": symbol,
+                    "trade_style": active_trade_style,
+                    "decision": None,
+                    "context": None,
+                    "authorized": False,
+                    "auth_reason": f"no real market data for {bad_role} ({bad_source})",
+                    "dry_run": bool(dry_run),
+                    "execution": None,
+                    "unusable_data": True,
+                }
+        return PhaseDone((mtf_data,))
+
+    def _cycle_context_and_regime(self, symbol, mtf_data, active_trade_style):
+        """Steps 1d-3: governor directive, market context, regime."""
+        # 1d. LLM Master Governor Symbol Directive Check
+        gov_sym_dir = None
+        if hasattr(self, "llm_controller"):
+            try:
+                gov_directives = self.llm_controller.get_latest_directives()
+                gov_sym_dir = gov_directives.symbol_directives.get(symbol)
+            except Exception as e:
+                logger.debug(f"LLM Governor check failed: {e}")
+
+        _spec = _resolve_sym(symbol)
+        
+        # 2. Synthesize Multi-Timeframe Market Context with dynamic MTF weighting
+        context = self.context_engine.build_context(
+            symbol,
+            mtf_data,
+            current_spread_pips=_spec.typical_spread_pips,
+            max_allowed_spread_pips=_spec.max_spread_pips,
+            trade_style=active_trade_style
+        )
+        self.state_manager.update_market_context(symbol, context)
+
+        # Reporting only: record BOTH the real per-bar spread the feed carried
+        # (points→pips, or None if absent) and the registry constant the live
+        # gates still use. This is the measurement that tells us how far apart
+        # they are. No new MT5 call here (a terminal that is down would hold
+        # the GIL); `context.live_spread_pips` comes from the frames we already
+        # fetched.
+        logger.debug(
+            "Spread measurement %s [%s]: live=%s pips, registry_typical=%s pips "
+            "(live value drives the spread gate when present).",
+            symbol, active_trade_style,
+            context.live_spread_pips, _spec.typical_spread_pips,
+        )
+
+        # 3. Classify Market Regime (thread-safe, isolated per symbol and trade style)
+        regime_key = f"{symbol}_{active_trade_style}"
+        with self._regime_state_lock:
+            prev = self._regime_state.get(regime_key, {})
+            prev_reg = prev.get("prev")
+            prev_persist = prev.get("persist", 0)
+
+        # AUTO live: last sweep's news BLOCK marks the regime EVENT_RISK, which the decision
+        # engine's existing hard gates already refuse.
+        _auto_news_block = (
+            (self.trade_style or "").upper() == "AUTO" and auto_style_live()
+            and ((getattr(self, "_auto_decisions", {}).get(symbol) or {}).get("news") or {}).get("state") == "BLOCK"
+        )
+        regime = self.regime_classifier.classify_regime(
+            context,
+            macro_news_risk=_auto_news_block,
+            previous_regime=prev_reg,
+            previous_persistence=prev_persist
+        )
+
+        with self._regime_state_lock:
+            self._regime_state[regime_key] = {
+                "prev": regime.primary_regime,
+                "persist": regime.regime_persistence
+            }
+        return gov_sym_dir, context, regime
+
+    def _cycle_direction_and_analysts(self, context, regime, active_trade_style, symbol, dry_run):
+        """Step 4: canonical direction, optional early exit, sub-analysts."""
+
+        # 4. Authoritative Canonical Direction Resolution & Dispatch of Sub-Analysts + Devil's Advocate
+        tentative_bias = self.decision_engine.resolve_direction(
+            context=context,
+            regime=regime,
+            trade_style=active_trade_style
+        )
+        if tentative_bias not in ("BUY", "SELL"):
+            # Fall back to structural/momentum bias only if market state is neutral/hold
+            ts_val = getattr(context.momentum, "trend_score", 0.0) if hasattr(context, "momentum") else 0.0
+            st_bias = getattr(context.structure, "bias", "NEUTRAL")
+            if st_bias in ("BULLISH", "BEARISH"):
+                tentative_bias = "BUY" if st_bias == "BULLISH" else "SELL"
+            else:
+                tentative_bias = "SELL" if ts_val < 0 else "BUY"
+
+        # ── Early-Exit Pipeline (OPT-IN, default OFF) ──────────────────────
+        # This pre-filter uses provisional ADX/trend/MTF thresholds to skip the
+        # full DecisionEngine. Those thresholds have not been validated, and a
+        # pre-filter can only remove information the real gates would have used;
+        # silently running it changes live behaviour without evidence. Keep it
+        # available for benchmarking behind JARVIS_EARLY_EXIT_FILTER=1.
+        _early_exit_enabled = os.environ.get(
+            "JARVIS_EARLY_EXIT_FILTER", "0"
+        ).strip().lower() in ("1", "true", "yes", "on")
+        if _early_exit_enabled:
+            mom_ts = float(getattr(context.momentum, "trend_score", 0.0) or 0.0) if hasattr(context, "momentum") else 0.0
+            adx_val = float(getattr(context.momentum, "adx", 20.0) or 20.0) if hasattr(context, "momentum") else 20.0
+            has_bos = bool(getattr(context.structure, "bos", False))
+            has_sweep = bool(getattr(context.liquidity, "sweep_detected", False))
+            mtf_align = getattr(context, "mtf_alignment", {}) or {}
+            d1_bias = mtf_align.get("D1", "NEUTRAL")
+            h4_bias = mtf_align.get("H4", "NEUTRAL")
+
+            # Quick structural alignment check
+            structural_aligned = (
+                (tentative_bias == "BUY" and (d1_bias in ("BULLISH", "NEUTRAL") or h4_bias in ("BULLISH", "NEUTRAL"))) or
+                (tentative_bias == "SELL" and (d1_bias in ("BEARISH", "NEUTRAL") or h4_bias in ("BEARISH", "NEUTRAL")))
+            )
+
+            # Minimum momentum/structure thresholds to justify full analysis
+            MIN_TREND_SCORE = 15.0 if "SCALP" in active_trade_style else 10.0
+            MIN_ADX = 18.0
+            if tentative_bias not in ("BUY", "SELL") or not structural_aligned or abs(mom_ts) < MIN_TREND_SCORE or adx_val < MIN_ADX:
+                auth_msg = f"EARLY_EXIT: No actionable setup (bias={tentative_bias}, trend={mom_ts:.1f}, ADX={adx_val:.1f}, struct={'✓' if structural_aligned else '✗'})"
+                DECISION_EVALUATIONS.inc(style=active_trade_style, outcome="early_exit")
+                hold_dec = self._make_hold_decision(symbol, auth_msg, strategy="EARLY_EXIT")
+                self.state_manager.record_decision(symbol, hold_dec)
+                return {
+                    "symbol": symbol,
+                    "trade_style": active_trade_style,
+                    "decision": hold_dec,
+                    "context": context,
+                    "authorized": False,
+                    "auth_reason": auth_msg,
+                    "dry_run": bool(dry_run),
+                    "execution": None,
+                    "stale": False,
+                }
+
+        analyst_reports, devil_report = self.analyst_cluster.run_all_parallel(context, regime, tentative_bias)
+        return PhaseDone((analyst_reports, devil_report))
+
+    def _cycle_authorize_entry(
+        self, active_trade_style, symbol, decision, regime, _prof, dry_run, context, _is_premium_profile,
+        gov_sym_dir, account, _profile_lookup_failed
+    ):
+        """Step 6: risk authorization and every entry guard / veto."""
+
+        # 6. Risk Engine Independent Authorization & Sizing (only if opportunity matches active trading style)
+        def _normalize_style(s: str) -> str:
+            s = (s or "").upper()
+            if s in ("DAY", "INTRADAY", "DAY_TRADING"):
+                return "DAY_TRADING"
+            if s in ("SCALP", "SCALPING"):
+                return "SCALP"
+            if s in ("H4", "H4_SWING", "H4_TRADING"):
+                return "H4_SWING"
+            if s in ("D1", "D1_SWING", "DAILY", "D1_TRADING"):
+                return "D1_SWING"
+            return s
+
+        orch_style = (self.trade_style or "ALL").upper()
+        is_exec_style_match = (orch_style in ("ALL", "AUTO")) or (_normalize_style(active_trade_style) == _normalize_style(orch_style))
+
+        # M1-to-D1 read for this side: journalled always; in enforce mode it scales risk down here
+        # (RiskEngine reads ladder_risk_mult) and vetoes below. Never raises risk.
+        _lad = self._ladder_verdict(symbol, getattr(decision, "bias", None))
+        _lad_on = bool(_lad and _lad["mode"] == "enforce")
+        decision.mtf_ladder = _lad
+        decision.ladder_risk_mult = _lad["mult"] if (_lad_on and not _lad["veto"]) else 1.0
+        from jarvis.market import mtf_ladder as _ml
+        _ladder_veto = ""
+        if _lad_on and _lad["veto"]:
+            _ladder_veto = ("MTF_LADDER_UNAVAILABLE: a timeframe from M1 to D1 has no bars"
+                            if _lad["tier"] == "unavailable"
+                            else f"MTF_LADDER_HELD: M1-D1 was against {decision.bias} within the last "
+                                 f"{_ml.HOLD_SEC / 60:.0f} minutes (score now {_lad['side_score']:+.0f})"
+                            if _lad["tier"] == "against_held"
+                            else f"MTF_LADDER_AGAINST: M1-D1 score {_lad['side_score']:+.0f} for {decision.bias}")
+
+        positions = self.state_manager.positions
+        _spec = _resolve_sym(symbol)
+        if hasattr(self.mt5_client, "get_symbol_trading_spec"):
+            sym_info = self.mt5_client.get_symbol_trading_spec(symbol)
+        else:
+            sym_info = {
+                "name": symbol,
+                "trade_contract_size": _spec.contract_size,
+                "trade_tick_value": _spec.pip_value_per_lot,
+                "trade_tick_size": _spec.pip_size,
+                "volume_min": 0.01,
+                "volume_max": 100.0,
+                "volume_step": 0.01
+            }
+
+        # ── Hard Quality Gate: min model_confidence ────────────────────────
+        # Adaptive Confidence Gate across styles:
+        # Forex & Metals (XAUUSD/XAGUSD) use a realistic 0.45 floor.
+        # Scalps with favorable R:R (>=1.3) and EV > 0 use 0.45 floor.
+        # Day trades with EV >= 0.3 use 0.48 floor.
+        # Setups with all 30 checks passed and EV > 0 use 0.48 floor.
+        is_metals = _spec.canonical in ("XAUUSD", "XAGUSD") or _spec.asset_class == "COMMODITY"
+        is_forex_or_metals = (_spec.asset_class == "FOREX") or is_metals
+        is_crypto_asset = (_spec.asset_class == "CRYPTO") or getattr(_spec, "is_crypto", False)
+        is_favorable_scalp = (active_trade_style == "SCALP" and decision.risk_reward_ratio >= 1.3 and decision.expected_value > 0)
+        is_favorable_day = (active_trade_style == "DAY_TRADING" and decision.expected_value >= 0.30 and decision.risk_reward_ratio >= 1.4)
+        gate_passed = bool(getattr(getattr(decision, "quality_gate", None), "passed", False))
+
+        if is_forex_or_metals or is_favorable_scalp:
+            MIN_CONFIDENCE = 0.45
+        elif is_favorable_day or (gate_passed and decision.expected_value > 0):
+            MIN_CONFIDENCE = 0.48
+        elif is_crypto_asset and decision.risk_reward_ratio >= 1.4:
+            MIN_CONFIDENCE = 0.50
+        else:
+            MIN_CONFIDENCE = 0.52
+        MIN_CONFIDENCE = consistent_floor(decision, MIN_CONFIDENCE)
+        decision.min_confidence = MIN_CONFIDENCE  # dispatch re-checks it when the arbiter promotes a WAIT
+
+        # The calibrated policy, when it is the authority, replaces the legacy
+        # stack outright -- including the blunt MIN_CONFIDENCE floor, whose job
+        # the profile's out-of-sample-calibrated min_score now does with
+        # evidence behind it. Leaving the floor in place would mean the
+        # "validated replacement" was still standing behind an unvalidated one,
+        # and would silently veto exactly the setups the policy exists to take.
+        entry_dec = self._calibrated_entry_decision(symbol, decision, regime)
+        entry_override: Optional[bool] = None if entry_dec is None else bool(entry_dec.allowed)
+
+        if not is_exec_style_match:
+            auth_res = {"authorized": False, "reason": f"STYLE_FILTER: Opportunity style {active_trade_style} does not match active trading style {orch_style}"}
+        elif entry_dec is not None:
+            # High-conviction elite setup bypass: If blended AI score is elite (>=80.0), quality gate passed, and positive EV (>=0.40R),
+            # allow entry authorization while ensuring no hard capital protection failures
+            is_elite_setup = (
+                float(getattr(decision, "ai_score", 0.0) or 0.0) >= 80.0
+                and gate_passed
+                and decision.expected_value >= 0.40
+                and len(entry_dec.protection_failures) == 0
+                and _elite_bypass_allowed(symbol, entry_dec)
+            )
+            is_auth = bool(entry_dec.allowed) or is_elite_setup
+            entry_override = is_auth
+            auth_res = {
+                "authorized": is_auth,
+                "reason": None if is_auth else f"CALIBRATED_ENTRY: {entry_dec.reason}",
+            }
+            if not is_auth:
+                decision.decision = "WAIT"
+                decision.execution_authorized = False
+            elif is_elite_setup and not entry_dec.allowed:
+                decision.decision = "EXECUTE"
+        elif decision.decision == "EXECUTE" and decision.model_confidence < MIN_CONFIDENCE:
+            decision.decision = "WAIT"
+            decision.execution_authorized = False
+            auth_res = {"authorized": False, "reason": f"CONFIDENCE_GATE: {decision.model_confidence:.2f} < {MIN_CONFIDENCE} minimum"}
+        else:
+            auth_res = {"authorized": decision.decision == "EXECUTE"}
+
+        # ── In-process execution lock + 10-min cooldown ────────────────────
+        # Fixes race condition where ThreadPoolExecutor fires multiple trades
+        # on same symbol before MT5StateSynchronizer 1-second sync catches up.
+        canonical_sym = _spec.canonical
+        style_cd = self._get_same_symbol_cooldown(active_trade_style)
+        with self._execution_lock:
+            already_executing = canonical_sym in self._execution_in_progress
+            last_exec_time = self._last_execution_time.get(canonical_sym, 0.0)
+            cooldown_active = (time.time() - last_exec_time) < style_cd
+
+        # Anti-Clustering Rule: Prevent stacking multiple simultaneous orders on same asset
+        active_sym_positions = [
+            p for p in positions if _same_canonical(p.symbol, canonical_sym) and not is_forward_test(p)
+        ]
+        all_pending_orders = self.mt5_client.get_pending_orders() if hasattr(self.mt5_client, "get_pending_orders") else []
+        active_sym_pending = [
+            o for o in all_pending_orders if _same_canonical(_obj_sym(o), canonical_sym) and not is_forward_test(o)
+        ]
+
+        # Asian Pre-Market Blackout Rule (00:00 to 06:00 UTC) & Rollover Spread Window (21:00 to 23:00 UTC)
+        now_utc_hour = datetime.now(timezone.utc).hour
+        is_asian_pair = any(c in str(symbol).upper() for c in ("JPY", "AUD", "NZD"))
+        has_session_restriction = getattr(_prof, "session_restriction", True) if _prof else True
+        is_asian_blackout = (0 <= now_utc_hour < 6) and not is_crypto(symbol) and not is_asian_pair and has_session_restriction
+        is_rollover_blackout = (21 <= now_utc_hour <= 23) and not is_crypto(symbol) and has_session_restriction
+        is_session_blackout = is_asian_blackout or is_rollover_blackout
+
+        # Active Open Position Trailing & Profit Lock Management
+        # Suppressed on a dry run. When PositionMonitorEngine is actively running,
+        # defer to it to prevent race-condition collisions on MT5 modify_position.
+        if not dry_run and not (hasattr(self, "position_monitor") and getattr(self.position_monitor, "_running", False)):
+            self._manage_inline_trailing(active_sym_positions, context)
+
+        # These guards are keyed on "this cycle wants to enter", NOT on the
+        # legacy verdict. A candidate the calibrated policy accepted can still
+        # carry decision.decision == "WAIT", because that is what the legacy
+        # stack said about it -- and the calibrated policy exists precisely to
+        # take some of those. Keying the in-process lock, the symbol limit, the
+        # cooldown and the Asian blackout on the legacy verdict would skip all
+        wants_entry = bool(auth_res.get("authorized"))
+
+        # Premium-profile deferred daily entry cap (2026-10-20): computed
+        # post-analysis so the always-on scan is never choked before it runs.
+        # In-window entries consume the cap normally; the only bypass is an
+        # off-window setup whose blended analyst score clears the profile's
+        # elite premium floor (88 for gold) — the user directive "a best
+        # entry detected off-session must be taken as priority".
+        _premium_offwindow_elite = False
+        _premium_cap_refused = False
+        if _is_premium_profile and wants_entry:
+            try:
+                _p_window = getattr(_prof, "allowed_utc_hours", None)
+                _raw_p_floor = float(getattr(_prof, "premium_out_of_window_min_ai_score", 0.0) or 0.0)
+                _p_floor = _raw_p_floor if _raw_p_floor > 0 else 65.0  # the profile's floor (gold 85), never clamped down
+                _now_h = datetime.now(timezone.utc).hour
+                _in_window = bool(_p_window and _p_window[0] <= _now_h < _p_window[1])
+                _p_score = float(getattr(decision, "ai_score", 0.0) or 0.0)
+                # The single definition of an elite off-window setups used by
+                # both the cap bypass and the blackout bypass below: session
+                # closed, profile opted in, score above the calibrated floor.
+                _premium_offwindow_elite = (
+                    bool(_p_window)
+                    and not _in_window
+                    and _p_floor > 0.0
+                    and _p_score >= _p_floor
+                )
+                _post_cap = int(getattr(SETTINGS.trading, "max_daily_entries_per_symbol", 4) or 4)
+                if _post_cap > 0 and self._count_entries_today(symbol, mode=self.mode) >= _post_cap:
+                    if _premium_offwindow_elite:
+                        logger.info(
+                            "PREMIUM_CAP_BYPASS: %s off-window elite setup "
+                            "(ai_score %.1f >= floor %.1f) clears the daily entry cap.",
+                            symbol, _p_score, _p_floor,
+                        )
+                    else:
+                        _premium_cap_refused = True
+                        logger.info(
+                            "DAILY_ENTRY_CAP: %s has >= %d entries today; off-window "
+                            "entry needs an elite score (ai_score %.1f vs floor %.1f) to run.",
+                            symbol, _post_cap, _p_score, _p_floor,
+                        )
+            except Exception as _cap_exc:
+                # Fail closed: an unverifiable daily cap must not grant an extra entry.
+                _premium_offwindow_elite = False
+                _premium_cap_refused = True
+                logger.warning("premium cap gate failed closed: %s", _cap_exc)
+
+        # ── Institutional Stop-and-Reverse (SAR) / Position Flip Protocol ───────
+        if not dry_run and wants_entry and decision.decision == "EXECUTE":
+            def _cycle_sar_pre_auth(sim_positions: List[Any]) -> bool:
+                if (
+                    not is_exec_style_match
+                    or already_executing
+                    or len(active_sym_pending) >= 1
+                    or (is_session_blackout and not _premium_offwindow_elite)
+                    or self._is_news_blackout(symbol, datetime.now(timezone.utc))
+                    or _premium_cap_refused
+                    or (gov_sym_dir and gov_sym_dir.status == "PAUSED")
+                ):
+                    return False
+                sim_sym_cnt = sum(
+                    1 for p in sim_positions
+                    if _same_canonical(p.symbol, canonical_sym)
+                )
+                if (sim_sym_cnt + len(active_sym_pending)) >= 2:
+                    return False
+                pre = self.risk_engine.authorize_execution(
+                    decision, account, sim_positions, sym_info,
+                    current_spread_pips=context.volatility.current_spread_pips,
+                    max_allowed_spread_pips=_spec.max_spread_pips,
+                    context=context,
+                    is_second_trade=(sim_sym_cnt == 1),
+                    pending_orders=all_pending_orders,
+                    entry_authorized_override=entry_override,
+                )
+                return bool(pre.get("authorized"))
+
+            active_sym_positions, positions, flipped = self._apply_stop_and_reverse_if_eligible(
+                decision=decision,
+                context=context,
+                active_sym_positions=active_sym_positions,
+                positions=positions,
+                canonical_sym=canonical_sym,
+                entry_override=entry_override,
+                pre_authorize_fn=_cycle_sar_pre_auth,
+            )
+            if flipped:
+                cooldown_active = False
+
+        # Elite off-window setups bypass the coarse hour-based blackout veto
+        # (pure log marker here; the chain below excludes only the denial arm
+        # so the elite candidate keeps flowing into the full authorization
+        # stack — price-based spread/friction/risk gates still govern it).
+        if is_session_blackout and wants_entry and _premium_offwindow_elite:
+            logger.info(
+                "PREMIUM_BLACKOUT_BYPASS: %s elite off-window setup (ai_score %.1f) rides "
+                "through the session blackout; spread/friction/risk gates still govern it.",
+                symbol, float(getattr(decision, "ai_score", 0.0) or 0.0),
+            )
+
+        if not is_exec_style_match:
+            pass
+        elif already_executing and wants_entry:
+            decision.decision = "WAIT"
+            decision.execution_authorized = False
+            auth_res = {"authorized": False, "reason": "IN_PROCESS_LOCK: Execution already in progress for this symbol."}
+        elif (len(active_sym_positions) + len(active_sym_pending)) >= 2 and wants_entry:
+            decision.decision = "WAIT"
+            decision.execution_authorized = False
+            auth_res = {"authorized": False, "reason": f"HARD_SYMBOL_LIMIT: Symbol {symbol} already has {len(active_sym_positions)} active positions and {len(active_sym_pending)} pending orders (Max 2)."}
+        elif len(active_sym_pending) >= 1 and wants_entry:
+            decision.decision = "WAIT"
+            decision.execution_authorized = False
+            auth_res = {"authorized": False, "reason": f"PENDING_ORDER_EXISTS: Symbol {symbol} already has an active pending order."}
+        elif cooldown_active and wants_entry:  # also while a position is open: stacked same-symbol entries lost (2026-11 gold audit)
+            remaining = int(style_cd - (time.time() - last_exec_time))
+            decision.decision = "WAIT"
+            decision.execution_authorized = False
+            auth_res = {"authorized": False, "reason": f"COOLDOWN_GUARD: {remaining}s remaining before next {canonical_sym} trade."}
+        elif is_session_blackout and wants_entry and not _premium_offwindow_elite:
+            decision.decision = "WAIT"
+            decision.execution_authorized = False
+            _reason = "ROLLOVER_BLACKOUT: Broker spread expansion window active (21:00-23:00 UTC)." if is_rollover_blackout else "ASIAN_SESSION_BLACKOUT: Low liquidity chop protection active (00:00-06:00 UTC)."
+            auth_res = {"authorized": False, "reason": _reason}
+        elif wants_entry and _rollover_cutoff_active(datetime.now(timezone.utc)):
+            decision.decision = "WAIT"
+            decision.execution_authorized = False
+            auth_res = {"authorized": False, "reason": "ROLLOVER_FLAT: no new engine entry this close to the "
+                                                       "17:00 New York rollover; engine positions close before it."}
+        elif wants_entry and self._is_news_blackout(symbol, datetime.now(timezone.utc)):
+            decision.decision = "WAIT"
+            decision.execution_authorized = False
+            auth_res = {"authorized": False, "reason": f"NEWS_BLACKOUT: High-impact macro news release active or within {_news_pre_min()}m pre / {_news_post_min()}m post window."}
+        elif _premium_cap_refused:
+            decision.decision = "WAIT"
+            decision.execution_authorized = False
+            auth_res = {
+                "authorized": False,
+                "reason": "DAILY_ENTRY_CAP: elite off-window premium standard not met and daily entry cap reached",
+            }
+        elif gov_sym_dir and gov_sym_dir.status == "PAUSED" and wants_entry:
+            decision.decision = "WAIT"
+            decision.execution_authorized = False
+            auth_res = {"authorized": False, "reason": f"LLM_GOVERNOR_PAUSED: {gov_sym_dir.reason}"}
+        elif auth_res.get("authorized"):
+            # Apply LLM Governor dynamic risk multiplier
+            if hasattr(self, "llm_controller"):
+                try:
+                    gov_directives = self.llm_controller.get_latest_directives()
+                    # The governor may only REDUCE risk; raising it is not a learned
+                    # change anyone validated (it allowed up to 1.25x).
+                    _gov_mult = min(1.0, float(gov_directives.risk_multiplier))
+                    if _gov_mult < 1.0 and hasattr(decision, "calculated_risk_percent"):
+                        decision.calculated_risk_percent = round(
+                            max(0.25, decision.calculated_risk_percent * _gov_mult), 2
+                        )
+                except Exception as e:
+                    logger.debug(f"LLM Governor risk scaling failed: {e}")
+
+            # Route through Master Adaptive Risk Engine (enforcing all 15 conditions if second trade)
+            auth_res = self.risk_engine.authorize_execution(
+                decision, account, positions, sym_info,
+                current_spread_pips=context.volatility.current_spread_pips,
+                max_allowed_spread_pips=_spec.max_spread_pips,
+                context=context,
+                is_second_trade=(len(active_sym_positions) == 1),
+                pending_orders=self.mt5_client.get_pending_orders() if hasattr(self.mt5_client, "get_pending_orders") else [],
+                # Only set when the calibrated policy is the authority. None
+                # leaves the risk engine reading the legacy verdict, which is
+                # what it has always done; True stops the guard re-imposing the
+                # legacy veto on a candidate the calibrated policy accepted.
+                entry_authorized_override=entry_override,
+            )
+
+        if not auth_res.get("authorized"):
+            self._mark_risk_refusal(decision, auth_res)
+
+        # Circuit Breaker check (backstop — also checked inside risk_engine)
+        cb_status = self.circuit_breaker.check_status()
+        if cb_status.get('active') and decision.decision == 'EXECUTE':
+            decision.decision = 'WAIT'
+            decision.execution_authorized = False
+            auth_res = {'authorized': False, 'reason': f'CIRCUIT_BREAKER: {cb_status.get("reason", "Cooling down")}'}
+
+        # Drawdown Guard check (backstop — also checked inside risk_engine)
+        if account:
+            dd_status = self.drawdown_guard.check_limits(account.equity, account.balance)
+            if not dd_status.get('passed') and decision.decision == 'EXECUTE':
+                decision.decision = 'WAIT'
+                decision.execution_authorized = False
+                reason = dd_status.get("breaches", ["Max drawdown reached"])[0] if dd_status.get("breaches") else "Max drawdown reached"
+                auth_res = {'authorized': False, 'reason': f'DRAWDOWN_GUARD: {reason}'}
+
+        # Timeframe-conflict backstop: a slower style must not enter against what a faster
+        # style on the same symbol resolved minutes ago. BTCUSD #995648912 sold on the H1
+        # engine while the SCALP engine had already read the M5 bounce as BUY (MFE 0).
+        with self._sb_lock():
+            _conflict = faster_style_conflict(self._style_bias.get(canonical_sym, {}), active_trade_style,
+                                              getattr(decision, "bias", None), time.time())
+        if _conflict and decision.decision == 'EXECUTE':
+            decision.decision = 'WAIT'
+            decision.execution_authorized = False
+            auth_res = {'authorized': False, 'reason': f'TIMEFRAME_CONFLICT: {_conflict}'}
+        # Live-expectancy quarantine on the direct path too (the arbiter path gets it via
+        # dispatch_vetoes below). Computed whatever the verdict so both paths share one read.
+        _quarantine = self._quarantine_veto(symbol, getattr(decision, "strategy", None))
+        if _quarantine and decision.decision == 'EXECUTE':
+            decision.decision = 'WAIT'
+            decision.execution_authorized = False
+            auth_res = {'authorized': False, 'reason': _quarantine}
+        if _ladder_veto and decision.decision == 'EXECUTE':
+            decision.decision = 'WAIT'
+            decision.execution_authorized = False
+            auth_res = {'authorized': False, 'reason': _ladder_veto}
+        # Only a read that passed the quality bar votes; a NO_TRADE read clears this style's vote.
+        with self._sb_lock():
+            _votes = self._style_bias.setdefault(canonical_sym, {})
+            if getattr(decision, "bias", None) in ("BUY", "SELL") and decision.decision in ("EXECUTE", "WAIT"):
+                # Actionable = could be traded: EXECUTE, or an authorized WAIT the arbiter may promote.
+                _votes[active_trade_style] = (decision.bias, time.time(), decision.decision == "EXECUTE"
+                                              or bool(getattr(decision, "execution_authorized", False)))
+            else:
+                _votes.pop(active_trade_style, None)
+
+        # Hard vetoes the arbiter dispatch must honour. The scan runs dry, and the
+        # arbiter can promote a WAIT to EXECUTE, so these are computed whatever the
+        # verdict -- the gates above only fire when this cycle itself wants entry.
+        decision.governor_risk_mult = self._governor_risk_mult(symbol)
+        decision.dispatch_vetoes = self._dispatch_vetoes(
+            symbol, _prof, _profile_lookup_failed, is_session_blackout,
+            _premium_offwindow_elite, gov_sym_dir, _conflict, is_exec_style_match,
+            strategy=getattr(decision, "strategy", None),
+        )
+        # No measured ATR: the level builders fall back to 0.5% of price, a made-up value. That may
+        # draw the radar, but it must not price a real stop (no synthetic market values).
+        if not float(getattr(getattr(context, "volatility", None), "atr", 0.0) or 0.0) > 0:
+            decision.dispatch_vetoes.append("ATR_UNAVAILABLE")
+        if _ladder_veto:
+            decision.dispatch_vetoes.append(_ladder_veto)
+        return sym_info, auth_res, canonical_sym, style_cd
+
+    def _cycle_execute(
+        self, dry_run, auth_res, decision, account, sym_info, canonical_sym, style_cd, context,
+        active_trade_style
+    ):
+        """Step 7: execute when authorized (reserve -> execute -> commit / release)."""
+
+        # 7. Execute if authorized (Atomic Reservation -> Execute -> Commit/Release)
+        # A dry run stops here. Everything above has already decided what WOULD
+        # happen and auth_res carries the reason either way, so a preview loses no
+        # information by skipping the order itself.
+        exec_res = None
+        if not dry_run and auth_res.get("authorized") and decision.decision == "EXECUTE":
+            decision.execution_authorized = True
+            lots = auth_res.get("lots", 0.01)
+            # The sizer's lots stand: it already applies the tier lot cap, and only to large contracts.
+
+            # Claim in-process lock & reserve risk capacity BEFORE sending to MT5
+            risk_dist = abs(decision.entry_price - decision.stop_loss)
+            tick_v = loss_tick_value(sym_info, 1.0)
+            tick_s = float(sym_info.get("trade_tick_size", 0.0001) or 0.0001)
+            dollar_risk_per_unit = tick_v / max(tick_s, 1e-9)
+            est_risk_usd = lots * dollar_risk_per_unit * risk_dist
+
+            # Claim atomically. The guard ~90 lines above reads
+            # `_execution_in_progress` and then RELEASES the lock, so two sweeps
+            # can both observe "not executing" and both reach this point. Only
+            # the one that wins this compare-and-claim may send an order; the
+            # loser releases its risk reservation and skips, instead of opening
+            # a second position on the same symbol.
+            with self._execution_lock:
+                if canonical_sym in self._execution_in_progress:
+                    claimed = False
+                else:
+                    self._execution_in_progress.add(canonical_sym)
+                    self._execution_claimed_at[canonical_sym] = time.time()
+                    claimed = True
+            if claimed:
+                # Reserve only after winning the claim: the reservation is keyed by symbol, so a
+                # loser reserving then releasing would wipe the winner's in-flight reservation.
+                self.risk_engine.reserve_risk(canonical_sym, est_risk_usd)
+
+            if not claimed:
+                logger.warning(
+                    "%s was claimed by a concurrent sweep while this one was still "
+                    "authorising; skipping to avoid a duplicate order.", canonical_sym,
+                )
+                exec_res = None
+            else:
+                try:
+                    exec_res = self.execution_engine.execute_decision(decision, lots)
+                    status = (exec_res or {}).get("status")
+                    if status in ("FILLED", "PARTIAL", "PLACED"):
+                        self.risk_engine.commit_risk(canonical_sym)
+                    elif status == "UNKNOWN":
+                        # The order may be live at the broker. Keep the risk
+                        # reservation held rather than releasing it (releasing
+                        # would let another trade spend capacity we may already
+                        # be using), and do NOT treat this as a clean refusal:
+                        # the next sync reconciles it against real positions.
+                        logger.error(
+                            "Order for %s TIMED OUT with an unknown outcome -- the "
+                            "position may be open. Holding the risk reservation and "
+                            "refusing to retry until the broker state is confirmed.",
+                            canonical_sym,
+                        )
+                        # "Held" for real: the default 15 s reservation TTL lapsed
+                        # long before any sync could reconcile the order.
+                        self.risk_engine.reserve_risk(canonical_sym, est_risk_usd, ttl_sec=UNKNOWN_ORDER_HOLD_SEC)
+                    else:
+                        self.risk_engine.release_risk(canonical_sym)
+                except Exception as e:
+                    self.risk_engine.release_risk(canonical_sym)
+                    logger.error(f"Execution error for {canonical_sym}: {e}", exc_info=True)
+                finally:
+                    # Always release in-progress lock. Start the cooldown for a
+                    # fill, placed pending order, AND for an unknown outcome -- an unconfirmed order
+                    # must not be re-sent on the next sweep.
+                    with self._execution_lock:
+                        self._execution_in_progress.discard(canonical_sym)
+                        _st = (exec_res or {}).get("status")
+                        if _st in ("FILLED", "PARTIAL", "UNKNOWN", "PLACED"):
+                            self._last_execution_time[canonical_sym] = time.time()
+                            logger.info(f"Execution lock released for {canonical_sym}. Cooldown {int(style_cd)}s started.")
+            # Record pending features for online learning and journal entry (§17)
+            self._record_open_trade_context(
+                exec_res=exec_res,
+                decision=decision,
+                context=context,
+                trade_style=active_trade_style,
+                lots=lots
+            )
+        return exec_res
+
+    def scan_all_modes(
+        self,
+        *,
+        dry_run: bool = False,
+        symbols: Optional[List[str]] = None,
+        styles: Optional[List[str]] = None,
+    ) -> Tuple[Optional[Any], List[Any], List[Tuple[str, str, Dict[str, Any]]]]:
+        """Sweep every (symbol, style) pair, then arbitrate the results.
+
+        Returns ``(best_opportunity, ranked_candidates, raw_results)``.
+
+        This is the ONE place the cross-style fan-out and the arbitration happen.
+        The live loop and the read-only preview endpoint both go through it, so a
+        preview cannot drift from what the engine actually does — which was the
+        whole problem with the previous arrangement, where the arbiter was
+        reachable only from inside the loop.
+
+        ``dry_run`` is threaded into every per-symbol cycle, suppressing trailing
+        and order submission while leaving the decision and every authorization
+        gate intact.
+        """
+        if styles:
+            # An explicit caller request (preview, test, operator) is authoritative; disabled_styles
+            # is the default for the unattended live sweep, not a hard ban on a named style.
+            active_styles = list(styles)
+        else:
+            active_styles = ["SWING", "H4_SWING", "D1_SWING", "DAY_TRADING", "SCALP"]
+            _off = set(SETTINGS.trading.disabled_styles or [])
+            active_styles = [s for s in active_styles if s.upper() not in _off]
+        active_symbols = list(symbols) if symbols else list(self.symbols)
+
+        # Stamp expired / cancelled orders every 5 minutes. This used to run only when the dashboard
+        # History page was read, so unfilled limit orders kept counting toward the daily entry cap.
+        if not dry_run and time.time() - getattr(self, "_last_order_sync", 0.0) >= 300.0:
+            self._last_order_sync = time.time()
+            try:
+                from jarvis.data import database
+                database.TRADE_DB.sync_mt5_history()
+            except Exception as e:  # noqa: BLE001
+                logger.warning("order reconciliation failed: %s", e)
+
+        # 2026-10-20 gold priority: premium-profile symbols (XAUUSD) are
+        # submitted FIRST on every sweep so their futures start evaluating
+        # before everything else — they are the freshest inputs into the
+        # arbiter by completion time, and an actionable gold candidate can
+        # never be blocked behind a slower FX sweep.
+        try:
+            from jarvis.intelligence.symbol_profile_config import SYMBOL_PROFILES as _SP
+            _premium_syms = tuple(
+                s for s in active_symbols
+                if getattr(_SP.get(s.upper(), None), "premium_window_exception", False)
+            )
+            if _premium_syms:
+                active_symbols = [s for s in active_symbols if s.upper() not in _premium_syms]
+                active_symbols = list(_premium_syms) + active_symbols
+        except Exception:
+            pass
+
+        # On weekend market close (Friday 21:00 UTC to Sunday ~21:00 UTC), traditional
+        # markets (Forex, Metals, Indices, Oil) are shut. Only scan crypto to avoid
+        # hammering MT5 with dead socket calls that stall the worker pool.
+        from jarvis.market.data_feed import _is_weekend_gap
+        from jarvis.data.symbol_registry import is_crypto
+        if symbols is None and _is_weekend_gap(time.time()):
+            active_symbols = [s for s in active_symbols if is_crypto(s)]
+
+        tasks = [(sym, style) for style in active_styles for sym in active_symbols]
+        raw_results: List[Tuple[str, str, Dict[str, Any]]] = []
+
+        if not tasks:
+            return None, [], []
+
+        # Submit to the module-level pool (`_executor`). `as_completed` still
+        # waits for every submitted future, so the sweep is complete before the
+        # arbitration below — only the pool's lifetime changed, not the work.
+        future_to_task = {
+            _executor.submit(self.run_cycle_for_symbol, sym, style, dry_run): (sym, style)
+            for sym, style in tasks
+        }
+        try:
+            from concurrent.futures import TimeoutError as FuturesTimeoutError
+            for fut in as_completed(future_to_task, timeout=45.0):
+                sym, style = future_to_task[fut]
+                try:
+                    res = fut.result(timeout=1.0)
+                    raw_results.append((sym, style, res))
+                except Exception as e:
+                    logger.error(f"Parallel scan error for {sym} ({style}): {e}", exc_info=True)
+        except FuturesTimeoutError as e:
+            # Queued work cannot contribute to this sweep anymore. Running
+            # calls must finish normally, but stale queued scans starve the next sweep.
+            cancelled = sum(f.cancel() for f in future_to_task)
+            logger.warning("Parallel scan sweep completed with partial results: %s; cancelled %d queued scans", e, cancelled)
+
+        # 1. Evaluate every opportunity through the Universal Opportunity Arbiter
+        candidates = []
+        for sym, style, res in raw_results:
+            try:
+                d = res["decision"]
+                # A cycle that refused to decide (stale candles) has nothing to
+                # arbitrate. Without this it would be handed a None decision and
+                # raise, logging an error for a condition that was handled.
+                if d is None:
+                    continue
+                ctx = res.get("context")
+                cand = self.opportunity_arbiter.evaluate_opportunity(d, ctx, trade_style=style)
+                candidates.append(cand)
+            except Exception as e:
+                logger.error(f"Arbiter evaluation error for {sym} ({style}): {e}", exc_info=True)
+
+        from jarvis.market.crypto_direction import block_disagreement
+        block_disagreement(candidates)
+
+        # 2. Rank candidates by Utility score & select best actionable opportunity across styles
+        best_opportunity, ranked_candidates = self.opportunity_arbiter.rank_and_select_best(candidates)
+        return best_opportunity, ranked_candidates, raw_results
+
+    def _refit_confidence_curve(self) -> None:
+        """Refit the win-probability reliability curve from the closed journal (raw_win_prob vs
+        outcome). Time-split check 2026-11-29 on 341 rows: Brier 0.237 refit vs 0.266 hand-set vs
+        0.255 base rate. Live only: a backtest must not see outcomes from after its own bars."""
+        try:
+            from jarvis.config.runtime import is_offline
+            if is_offline():
+                return
+            n = self.decision_engine.calibrator.update_calibration_from_history(self.trade_memory.fetch_all_trades())
+            logger.info(f"Confidence curve refit from the trade journal: {n} bins updated "
+                        f"({self.decision_engine.calibrator.calibration_curve}).")
+        except Exception as e:
+            logger.warning(f"Confidence curve refit skipped (hand-set curve stays): {e}")
+
+    def _apply_auto_style(self, ranked: List[Any]) -> List[Any]:
+        """Trade Style AUTO over one sweep: per symbol, pick the style/strategy with the best
+        utility x earned score and read the news verdict. Shadow (default) only records the
+        verdicts and returns `ranked` untouched; live keeps the picks the news doesn't veto and
+        scales their risk by the news size multiplier (which can only reduce it)."""
+        from jarvis.intelligence import news_risk
+        from jarvis.intelligence.auto_style import live_allowed as _auto_live_allowed
+        from jarvis.observability import decision_journal as _dj
+        live = auto_style_live()
+        try:
+            _acct = self.state_manager.account or self.mt5_client.get_account_snapshot()
+            _equity = float(getattr(_acct, "equity", 0.0) or 0.0)
+        except Exception:  # noqa: BLE001 - unknown equity: skip the affordability pre-check, the sizer still refuses
+            _equity = 0.0
+        keep: List[Any] = []
+        decisions: Dict[str, Dict[str, Any]] = {}
+        for sym in dict.fromkeys(c.symbol for c in ranked):
+            try:
+                sel = self.auto_selector.choose(sym, ranked, allowed=lambda c: _auto_live_allowed(c, _equity))
+            except Exception as exc:
+                logger.warning("AUTO style selection failed for %s: %s", sym, exc)
+                sel = {"pick": None, "detail": {"reason": f"selection error: {exc}"}}
+            try:
+                news = news_risk.verdict(sym)
+            except Exception as exc:  # fail closed, like the news blackout
+                news = {"symbol": sym, "state": "BLOCK", "size_mult": 0.0, "blocked_directions": ["BUY", "SELL"],
+                        "ai_used": False, "reasons": [f"News check failed ({type(exc).__name__}); blocking"]}
+            pick = sel["pick"]
+            vetoed = pick is not None and pick.bias in news.get("blocked_directions", [])
+            action = "SKIP" if pick is None else "VETO" if vetoed else "TRADE"
+            # Monitor input: sweeps in a row where a gate-allowed style existed but none was affordable.
+            _streaks = self.__dict__.setdefault("_auto_unaffordable_streak", {})
+            _skipped = (sel.get("detail") or {}).get("skipped") or {}
+            _streaks[sym] = _streaks.get(sym, 0) + 1 if (pick is None and _skipped.get("unaffordable")) else 0
+            decisions[sym] = {"symbol": sym, "action": action, "live": live, "pick": sel["detail"],
+                              "news": news, "updated": time.time()}
+            _dj.record_auto({"symbol": sym, "action": action, "live": live,
+                             "style": getattr(pick, "trade_style", None), "strategy": sel["detail"].get("strategy"),
+                             "bias": getattr(pick, "bias", None), "score": sel["detail"].get("score"),
+                             "news_state": news.get("state"), "size_mult": news.get("size_mult"),
+                             "blocked": news.get("blocked_directions"), "event": (news.get("event") or {}).get("event"),
+                             "ai_bias": (news.get("ai") or {}).get("bias")})
+            if live and action == "TRADE":
+                d = pick.decision_obj
+                if d is not None:
+                    d.governor_risk_mult = min(1.0, float(getattr(d, "governor_risk_mult", 1.0) or 1.0)
+                                               * float(news.get("size_mult", 1.0)))
+                keep.append(pick)
+        self._auto_decisions = decisions
+        if not live:
+            return ranked
+        kept = {id(c) for c in keep}
+        return [c for c in ranked if id(c) in kept]
+
+    def _would_send(self, c: Any) -> bool:
+        """Whether the dispatch loop would send on this setup: exec-ready, no promotion hole, no dispatch veto."""
+        d = c.decision_obj
+        action = getattr(d, "decision", "") if d else ""
+        if not _is_exec_ready(c, action, _unsoftened_failure_count(d)) or getattr(d, "dispatch_vetoes", None) != []:
+            return False
+        return not (SETTINGS.gates.promotion_hole_mode == "enforce" and _promotion_hole(d, action, practice_floor(
+            self.mode, c.risk_reward_ratio, max(_CONFIDENCE_FLOOR, float(getattr(d, "min_confidence", 0.0) or 0.0)))))
+
+    def _find_best_trades(self, ranked: List[Any]) -> List[Any]:
+        """The setups to announce, read before dispatch changes their decisions. One that only the balance
+        rules out counts too: the alert then says what balance it needs."""
+        out = []
+        for c in ranked or []:
+            try:
+                sized = getattr(c.decision_obj, "size_blocked", False) is True
+                if self._would_send(replace(c, is_actionable=True) if sized else c):
+                    out.append(c)
+            except Exception as exc:  # noqa: BLE001 - alerts never reach the trading path
+                logger.debug("best trade skipped %s: %s", getattr(c, "symbol", "?"), exc)
+        return out
+
+    def _announce_best_trades(self, found: List[Any], sent: Dict[int, Tuple[Dict[str, Any], float]]) -> None:
+        """Alert once per best trade and publish them for the chart. `sent`: id(candidate) -> (broker result, lots)."""
+        from jarvis.intelligence.best_trade import BestTrades, announce, setup_row
+        try:
+            account = self.state_manager.account
+            equity = float(getattr(account, "equity", 0.0) or 0.0)
+            if equity <= 0:
+                return
+            rows = [setup_row(c, equity, self.mt5_client.get_symbol_trading_spec(c.symbol),
+                              getattr(c.decision_obj, "gate_trace", None), *sent.get(id(c), (None, None))) for c in found]
+            book = self.__dict__.setdefault("_best_trades", BestTrades())
+            live, events = book.update(rows)
+            self.state_manager.update_best_trades(live)
+            for event, row in events:
+                announce(event, row)
+        except Exception as exc:  # noqa: BLE001 - alerts never reach the trading path
+            logger.warning("best-trade pass failed: %s", exc)
+
+    def _journal_paper(self, ranked: List[Any]) -> None:
+        """The paper record: every setup the dispatch loop would send on (exec-ready, no promotion hole,
+        no dispatch veto), whether or not its style or symbol x style cell may trade. Scored daily on
+        real prices (tools/calibrate_daily.py). Slots, cooldowns and the risk engine are not applied."""
+        from jarvis.intelligence import calibration as _calibration
+        from jarvis.observability import decision_journal as _dj
+        for c in ranked or []:
+            try:
+                if not self._would_send(c):
+                    continue
+                d = c.decision_obj
+                from jarvis.market.news import minutes_since_high_impact
+                _regime = getattr(getattr(d, "regime", None), "primary_regime", None)
+                _dj.record_paper(c, cal_refuse=_calibration.shadow_refuses(c.symbol, c.trade_style),
+                                 regime=getattr(_regime, "value", _regime),
+                                 news_min=minutes_since_high_impact(c.symbol, datetime.now(timezone.utc)))
+            except Exception as exc:  # noqa: BLE001 - the paper record never reaches the trading path
+                logger.debug("paper journal skipped %s: %s", getattr(c, "symbol", "?"), exc)
+
+    def _orchestration_loop_single_pass(self, dry_run: bool = False) -> List[Dict[str, Any]]:
+        """Executes a single multi-style radar sweep across SWING, DAY_TRADING, and SCALP with Universal Opportunity Arbitration."""
+        try:
+            cancelled = self.order_manager.cleanup_stale_pending_orders(
+                max_age_sec=2400,
+                context_map=getattr(self.state_manager, "market_contexts", None),
+            )
+            for order in cancelled or []:
+                self._discard_pending_intent(order.get("ticket"))
+        except Exception as e:
+            logger.debug(f"Stale pending order cleanup pass error: {e}")
+
+        # Scan in dry-run mode so parallel threads do not race to execute before arbitration
+        best_opportunity, ranked_candidates, raw_results = self.scan_all_modes(dry_run=True)
+
+        if best_opportunity:
+            logger.info(
+                f"🏆 Arbiter Top Selection: [{best_opportunity.setup_grade}] {best_opportunity.symbol} "
+                f"({best_opportunity.trade_style} {best_opportunity.bias}) | Utility={best_opportunity.utility_score:.3f} | "
+                f"WinP={best_opportunity.win_prob:.0f}% | EV={best_opportunity.expected_value:.2f}R | Confluence={best_opportunity.confluence_score:.1f}"
+            )
+
+        best_found: List[Any] = []
+        sent: Dict[int, Tuple[Dict[str, Any], float]] = {}
+        if not dry_run:
+            self._journal_paper(ranked_candidates)
+            best_found = self._find_best_trades(ranked_candidates)
+        dispatch_candidates = ranked_candidates
+        if (self.trade_style or "").upper() == "AUTO" and ranked_candidates:
+            dispatch_candidates = self._apply_auto_style(ranked_candidates)
+
+        # Autonomous Multi-Style Execution Dispatch over actionable ranked candidates.
+        # `trading.engine_dispatch` is the operator master switch: false keeps the scan and the
+        # radar alive but sends no engine order (the paper book keeps only accepted FT_ edges).
+        if dispatch_candidates and not dry_run and bool(getattr(SETTINGS.trading, "engine_dispatch", True)):
+            from jarvis.intelligence import calibration as _calibration
+            from jarvis.observability import decision_journal as _dj
+            for candidate in dispatch_candidates:
+                d_action = getattr(candidate.decision_obj, "decision", "") if candidate.decision_obj else ""
+                failing_cnt = _unsoftened_failure_count(candidate.decision_obj)
+                # One GateTrace per attempt; risk_engine / execution_engine append to it.
+                _trace = _dj.GateTrace(str(candidate.symbol), str(candidate.trade_style or ""),
+                                       str(getattr(candidate, "bias", "") or ""))
+                if candidate.decision_obj is not None:
+                    candidate.decision_obj.gate_trace = _trace
+                _styles = [str(s).upper() for s in (getattr(SETTINGS.trading, "engine_dispatch_styles", None) or [])]
+                if _styles and str(candidate.trade_style or "").upper() not in _styles \
+                        and not _calibration.earned(candidate.symbol, candidate.trade_style):
+                    _trace.reject("STYLE_DISPATCH_OFF", f"{candidate.trade_style} not in trading.engine_dispatch_styles")
+                    _dj.record_attempt(_trace)
+                    continue
+                if str(candidate.trade_style or "").upper() == "SCALP" and not _calibration._demo():
+                    _trace.reject("SCALP_DEMO_ONLY", "operator choice 2026-12-13: scalp orders on a demo account only")
+                    _dj.record_attempt(_trace)
+                    continue
+                _strategy = getattr(candidate, "strategy", "")
+                _strategy = str(getattr(_strategy, "value", _strategy) or "").upper()
+                if _strategy in (getattr(SETTINGS.trading, "paper_only_strategies", None) or []):
+                    # Still on the paper record (_journal_paper above); no order.
+                    _trace.reject("STRATEGY_PAPER_ONLY", f"{_strategy} is in trading.paper_only_strategies")
+                    _dj.record_attempt(_trace)
+                    continue
+
+                is_exec_ready = _is_exec_ready(candidate, d_action, failing_cnt)
+                _via_route = not is_exec_ready and self._calibrated_route_allows(candidate)
+                if _via_route:
+                    # The calibrated policy is its own entry route: validated at a next-bar market
+                    # fill with the legacy gates ignored, so it dispatches at MARKET. Everything
+                    # below (vetoes, slots, cooldown, RiskEngine, news) still applies.
+                    is_exec_ready = True
+                    candidate.decision_obj.order_type = "MARKET"
+                    _trace.add("CALIBRATED_ROUTE", "PASS", f"legacy said {d_action}")
+                    logger.info(f"CALIBRATED_ROUTE: {candidate.symbol} {candidate.trade_style} "
+                                f"{candidate.bias} allowed by the calibrated policy (legacy said {d_action}).")
+
+                if not is_exec_ready:
+                    if candidate == dispatch_candidates[0] or candidate.setup_grade in ("GRADE A+", "GRADE A"):
+                        logger.info(
+                            f"Arbiter selection {candidate.symbol} ({candidate.trade_style}) not exec-ready: "
+                            f"action={d_action}, actionable={candidate.is_actionable}, grade={candidate.setup_grade}, "
+                            f"failing_cnt={failing_cnt}, ev={candidate.expected_value:.2f}R, rr={candidate.risk_reward_ratio:.2f}"
+                        )
+                    _trace.reject("EXEC_READY", f"action={d_action} failing={failing_cnt} grade={candidate.setup_grade}",
+                                  value=failing_cnt)
+                    _dj.record_attempt(_trace)
+                    continue
+                _trace.add("EXEC_READY", "PASS")
+                # The per-asset floor the cycle applied (0.45-0.52), not the flat 0.45: a promoted WAIT
+                # used to come back under a lower bar than the one that had just refused it.
+                _hole = _promotion_hole(candidate.decision_obj, d_action, practice_floor(
+                    self.mode, candidate.risk_reward_ratio,
+                    max(_CONFIDENCE_FLOOR, float(getattr(candidate.decision_obj, "min_confidence", 0.0) or 0.0))))
+                if _hole:
+                    from jarvis.config.settings import SETTINGS as _S
+                    if _S.gates.promotion_hole_mode == "enforce":
+                        _trace.reject("PROMOTION_HOLE", _hole)
+                        _dj.record_attempt(_trace)
+                        continue
+                    if _S.gates.promotion_hole_mode == "shadow":
+                        _trace.add("PROMOTION_HOLE", "SHADOW_REJECT", _hole)
+
+                decision = candidate.decision_obj
+                sym = candidate.symbol
+                # Same key as run_cycle, so broker aliases (GOLD vs XAUUSD) share one lock.
+                canonical_sym = _resolve_sym(sym).canonical
+
+                _vetoes = getattr(decision, "dispatch_vetoes", None)
+                if _vetoes is None or _vetoes:
+                    # None = the scan never computed the vetoes (early return / error): fail closed.
+                    _veto_list = _vetoes if _vetoes is not None else ["UNKNOWN"]
+                    _trace.reject("DISPATCH_VETOES", "; ".join(str(v) for v in _veto_list))
+                    _dj.record_attempt(_trace, status="VETOED", vetoes=_veto_list)
+                    logger.info(
+                        f"Arbiter selection {sym} ({candidate.trade_style}) vetoed at dispatch: "
+                        f"{_vetoes if _vetoes else 'veto state unknown'}"
+                    )
+                    continue
+
+                # Check if order execution was already fired in run_cycle_for_symbol
+                already_fired = False
+                for s, st, r in raw_results:
+                    if s == sym and st == candidate.trade_style:
+                        exec_item = r.get("execution")
+                        if exec_item and exec_item.get("status") in ("FILLED", "PARTIAL", "PLACED"):
+                            already_fired = True
+                        break
+
+                if not already_fired:
+                    with self._execution_lock:
+                        if canonical_sym in self._execution_in_progress:
+                            already_fired = True
+
+                last_exec = self._last_execution_time.get(canonical_sym, 0)
+                cand_cd = self._get_same_symbol_cooldown(getattr(candidate, "trade_style", "SWING"))
+                if (time.time() - last_exec) < cand_cd:
+                    already_fired = True
+
+                if already_fired:
+                    logger.debug(f"Arbiter candidate {canonical_sym} ({candidate.trade_style}) skipped: order already executing or cooldown active.")
+                    _trace.reject("DEDUP_COOLDOWN", "order already executing or same-symbol cooldown active")
+                    _dj.record_attempt(_trace)
+                    continue
+                _trace.add("DISPATCH_VETOES", "PASS").add("DEDUP_COOLDOWN", "PASS")
+
+                account = self.state_manager.account or self.mt5_client.get_account_snapshot()
+                positions = self.state_manager.positions
+                _spec = _resolve_sym(sym)
+                if hasattr(self.mt5_client, "get_symbol_trading_spec"):
+                    sym_info = self.mt5_client.get_symbol_trading_spec(sym)
+                else:
+                    sym_info = {
+                        "name": sym,
+                        "trade_contract_size": _spec.contract_size,
+                        "trade_tick_value": _spec.pip_value_per_lot,
+                        "trade_tick_size": _spec.pip_size,
+                        "volume_min": 0.01,
+                        "volume_max": 100.0,
+                        "volume_step": 0.01
+                    }
+                ctx = candidate.context
+
+                # ── Unsplittable-book dispatch floor (2026-10-21 master evaluation) ──
+                # When the whole candidate book would end up as a single
+                # all-or-nothing min-lot position (the measured 208 SL vs 52 TP
+                # book), sub-2R geometry cannot compound: there is no partial to
+                # bank, so the trade is a ratcheted runner against a full -1R
+                # stop. Enforce the institutional 2R dispatch floor for those
+                # books; split-capable books keep the standard 1.4R gate.
+                try:
+                    _vol_min = (
+                        float(sym_info.get("volume_min", 0.01) or 0.01)
+                        if isinstance(sym_info, dict)
+                        else float(getattr(sym_info, "volume_min", 0.01) or 0.01)
+                    )
+                    _equity = float(getattr(account, "equity", 0.0) or 0.0)
+                    _entry_px = float(
+                        getattr(decision, "entry_price", None)
+                        or getattr(decision, "price", 0.0)
+                        or 0.0
+                    )
+                    _sl_px = float(getattr(decision, "stop_loss", 0.0) or 0.0)
+                    if self._is_unsplittable_book(_entry_px, _sl_px, _equity, _spec, _vol_min):
+                        # Judge the RR the trade will actually carry: fixed-target
+                        # symbols (gold 2.5R) get their TP rewritten at dispatch
+                        # (execution_engine), so the decision's planned RR is stale.
+                        _judged_rr = unsplit_rr_block(sym, decision.risk_reward_ratio)
+                        if _judged_rr is not None:
+                            logger.info(
+                                f"🚫 UNSPLIT_RR_GATE: {sym} {candidate.trade_style} {candidate.bias} "
+                                f"RR={_judged_rr:.2f} < 2.00 — all-or-nothing book; "
+                                f"sub-2R uncompoundable. Skipping."
+                            )
+                            _trace.reject("UNSPLIT_RR_GATE", "all-or-nothing min-lot book needs RR>=2",
+                                          value=round(float(_judged_rr), 2), threshold=2.0)
+                            _dj.record_attempt(_trace)
+                            continue
+                except Exception as _unsplit_exc:
+                    logger.warning(f"UNSPLIT_RR_GATE check failed for {sym}: {_unsplit_exc}; skipping (fail closed).")
+                    _trace.reject("UNSPLIT_RR_GATE", f"check failed (fail closed): {_unsplit_exc}")
+                    _dj.record_attempt(_trace)
+                    continue
+                _trace.add("UNSPLIT_RR_GATE", "PASS")
+
+                cur_spread = ctx.volatility.current_spread_pips if ctx and hasattr(ctx, "volatility") else _spec.typical_spread_pips
+                # The context spread comes from the last closed bar; a spread that widened since then
+                # only shows in the live quote. Take the wider of the two (can only tighten the gate).
+                _tick = self.mt5_client.get_tick(sym) if hasattr(self.mt5_client, "get_tick") else None
+                if isinstance(_tick, dict) and _tick.get("ask", 0) > _tick.get("bid", 0) > 0 and _spec.pip_size > 0:
+                    cur_spread = max(cur_spread, (_tick["ask"] - _tick["bid"]) / _spec.pip_size)
+
+                decision.decision = "EXECUTE"
+
+                # The calibrated entry policy remains the authority when it has
+                # a profile for this symbol. The old code always passed True,
+                # which skipped it entirely for arbiter-selected candidates.
+                _arb_entry = None
+                _arb_regime = getattr(decision, "regime", None)
+                if _arb_regime is not None:
+                    try:
+                        _arb_entry = self._calibrated_entry_decision(
+                            canonical_sym, decision, _arb_regime, route=_via_route
+                        )
+                    except Exception as _arb_exc:
+                        logger.warning("Arbiter calibrated-entry check failed for %s: %s", canonical_sym, _arb_exc)
+                        _trace.reject("CALIBRATED_ENTRY", "could not evaluate calibrated policy")
+                        _dj.record_attempt(_trace)
+                        continue
+                _is_elite = (
+                    float(getattr(decision, "ai_score", 0.0) or 0.0) >= 80.0
+                    and getattr(decision, "quality_gate", None)
+                    and getattr(decision.quality_gate, "passed", False)
+                    and getattr(decision, "expected_value", 0.0) >= 0.40
+                    and (not _arb_entry or len(_arb_entry.protection_failures) == 0)
+                    and _elite_bypass_allowed(canonical_sym, _arb_entry)
+                )
+                _arb_entry_override = (
+                    None if _arb_entry is None else (bool(_arb_entry.allowed) or _is_elite)
+                )
+                if _arb_entry is not None and not _arb_entry.allowed and _is_elite:
+                    _trace.add("ELITE_BYPASS", "SKIP", "elite setup overrode the calibrated entry refusal")
+
+                with self._execution_lock:
+                    already_executing = canonical_sym in self._execution_in_progress
+                    last_exec_time = self._last_execution_time.get(canonical_sym, 0.0)
+                    cooldown_active = (time.time() - last_exec_time) < cand_cd
+
+                active_sym_positions = [
+                    p for p in positions if _same_canonical(p.symbol, canonical_sym) and not is_forward_test(p)
+                ]
+                all_pending_orders = self.mt5_client.get_pending_orders() if hasattr(self.mt5_client, "get_pending_orders") else []
+                active_sym_pending = [
+                    o for o in all_pending_orders if _same_canonical(_obj_sym(o), canonical_sym) and not is_forward_test(o)
+                ]
+
+                def _sar_pre_authorize(sim_positions: List[Any]) -> bool:
+                    if already_executing or len(active_sym_pending) >= 1:
+                        return False
+                    if self._is_news_blackout(candidate.symbol, datetime.now(timezone.utc)):
+                        return False
+                    sim_sym_count = sum(
+                        1 for p in sim_positions
+                        if _same_canonical(p.symbol, canonical_sym)
+                        and not is_forward_test(p)
+                    )
+                    if (sim_sym_count + len(active_sym_pending)) >= 2:
+                        return False
+                    # A hypothetical post-flip check: keep it out of the real attempt's trace.
+                    decision.gate_trace = None
+                    try:
+                        pre_auth = self.risk_engine.authorize_execution(
+                            decision, account, sim_positions, sym_info,
+                            current_spread_pips=cur_spread,
+                            max_allowed_spread_pips=_spec.max_spread_pips,
+                            context=ctx,
+                            is_second_trade=(sim_sym_count == 1),
+                            pending_orders=all_pending_orders,
+                            entry_authorized_override=_arb_entry_override,
+                        )
+                    finally:
+                        decision.gate_trace = _trace
+                    return bool(pre_auth.get("authorized"))
+
+                # Stop-and-Reverse (SAR) Protocol: If opposing position exists on this symbol, check if eligible to flip
+                active_sym_positions, positions, flipped = self._apply_stop_and_reverse_if_eligible(
+                    decision=decision,
+                    context=ctx,
+                    active_sym_positions=active_sym_positions,
+                    positions=positions,
+                    canonical_sym=canonical_sym,
+                    entry_override=True,
+                    pre_authorize_fn=_sar_pre_authorize,
+                )
+                if flipped:
+                    cooldown_active = False
+
+                if already_executing:
+                    logger.info(f"Arbiter skipping {canonical_sym}: execution already in progress.")
+                    _trace.reject("IN_PROCESS_LOCK", "execution already in progress")
+                    _dj.record_attempt(_trace)
+                    decision.decision = d_action  # not sent: do not leave EXECUTE on the radar
+                    continue
+                if (len(active_sym_positions) + len(active_sym_pending)) >= 2:
+                    logger.info(f"Arbiter skipping {canonical_sym}: max symbol limit reached ({len(active_sym_positions)} pos, {len(active_sym_pending)} pending).")
+                    _trace.reject("HARD_SYMBOL_LIMIT", f"{len(active_sym_positions)} pos + {len(active_sym_pending)} pending",
+                                  value=len(active_sym_positions) + len(active_sym_pending), threshold=2)
+                    _dj.record_attempt(_trace)
+                    decision.decision = d_action
+                    continue
+                if len(active_sym_pending) >= 1:
+                    logger.info(f"Arbiter skipping {canonical_sym}: pending order already resting.")
+                    _trace.reject("PENDING_ORDER_EXISTS", "pending order already resting")
+                    _dj.record_attempt(_trace)
+                    decision.decision = d_action
+                    continue
+                if cooldown_active:  # applies with a position open too; a flip clears it above
+                    logger.info(f"Arbiter skipping {canonical_sym}: cooldown active.")
+                    _trace.reject("COOLDOWN_GUARD", "same-symbol cooldown active")
+                    _dj.record_attempt(_trace)
+                    decision.decision = d_action
+                    continue
+                _trace.add("SLOT_LIMITS", "PASS")
+
+                auth_res = self.risk_engine.authorize_execution(
+                    decision, account, positions, sym_info,
+                    current_spread_pips=cur_spread,
+                    max_allowed_spread_pips=_spec.max_spread_pips,
+                    context=ctx,
+                    is_second_trade=(len(active_sym_positions) == 1),
+                    pending_orders=all_pending_orders,
+                    entry_authorized_override=_arb_entry_override
+                )
+
+                if auth_res.get("authorized"):
+                    _trace.add("RISK_ENGINE", "PASS", value=auth_res.get("lots"))
+                    if self._is_news_blackout(candidate.symbol, datetime.now(timezone.utc)):
+                        logger.info(f"📰 Arbiter selection {candidate.symbol} blocked by NEWS_BLACKOUT pre-trade gate.")
+                        _trace.reject("NEWS_BLACKOUT", "high-impact news window")
+                        _dj.record_attempt(_trace)
+                        decision.decision = d_action
+                        continue
+                    _trace.add("NEWS_BLACKOUT", "PASS")
+                    decision.execution_authorized = True
+                    # The sizer's lots stand: it already applies the tier lot cap, and only to large
+                    # contracts. Re-applying it here cut crypto/index lots the sizer had sized on purpose.
+                    lots = auth_res.get("lots", 0.01)
+
+                    risk_dist = abs(decision.entry_price - decision.stop_loss)
+                    tick_v = loss_tick_value(sym_info, 1.0)
+                    tick_s = float(sym_info.get("trade_tick_size", 0.0001) or 0.0001)
+                    dollar_risk_per_unit = tick_v / max(tick_s, 1e-9)
+                    est_risk_usd = lots * dollar_risk_per_unit * risk_dist
+
+                    with self._execution_lock:
+                        if canonical_sym in self._execution_in_progress:
+                            _claimed = False
+                        else:
+                            self._execution_in_progress.add(canonical_sym)
+                            self._execution_claimed_at[canonical_sym] = time.time()
+                            _claimed = True
+                    if not _claimed:  # reserve only after winning the claim (see the sweep path)
+                        logger.warning(f"{canonical_sym} claimed concurrently; skipping duplicate arbiter dispatch.")
+                        decision.decision = d_action
+                        continue
+                    self.risk_engine.reserve_risk(canonical_sym, est_risk_usd)
+
+                    exec_res = None
+                    try:
+                        dp_score = float(getattr(candidate, "dynamic_priority_score", 0.0) or 0.0)
+                        if dp_score >= 1.50:
+                            logger.info(
+                                f"💎 Arbiter Super-Priority: {candidate.symbol} selected with Elite Dynamic Profit Score "
+                                f"{dp_score:.2f} (Conduction: {getattr(candidate, 'market_conduction_score', 1.0):.2f}, "
+                                f"Profit Potential: {getattr(candidate, 'profit_potential_score', 1.0):.2f})"
+                            )
+                        logger.info(f"🚀 Autonomous Multi-Style Execution dispatched for {candidate.symbol} ({candidate.trade_style})")
+                        exec_res = self.execution_engine.execute_decision(decision, lots)
+                        sent[id(candidate)] = (exec_res or {}, lots)
+                        if (exec_res or {}).get("status") not in _dj.SENT_STATUSES and _trace.blocked_by() is None:
+                            _trace.reject("EXECUTION_ENGINE", str((exec_res or {}).get("reason") or (exec_res or {}).get("status")))
+                        _dj.record_attempt(_trace, **{
+                            "status": (exec_res or {}).get("status"), "ticket": (exec_res or {}).get("ticket"),
+                            "lots": lots, "grade": candidate.setup_grade, "ev": candidate.expected_value,
+                            "rr": candidate.risk_reward_ratio, "promoted_from_wait": d_action == "WAIT",
+                            "strategy": getattr(getattr(decision, "strategy", None), "value", getattr(decision, "strategy", None)),
+                        })
+                        if exec_res and exec_res.get("status") in ("FILLED", "PARTIAL", "PLACED"):
+                            self.risk_engine.commit_risk(canonical_sym)
+                            self._record_open_trade_context(
+                                exec_res=exec_res,
+                                decision=decision,
+                                context=ctx,
+                                trade_style=candidate.trade_style,
+                                lots=lots
+                            )
+                        elif exec_res and exec_res.get("status") == "UNKNOWN":
+                            # Same as run_cycle: the order may be live, so keep the reservation until sync reconciles.
+                            logger.error(f"Arbiter order for {canonical_sym} has UNKNOWN outcome -- holding risk reservation.")
+                            self.risk_engine.reserve_risk(canonical_sym, est_risk_usd, ttl_sec=UNKNOWN_ORDER_HOLD_SEC)
+                        else:
+                            self.risk_engine.release_risk(canonical_sym)
+                    except Exception as e:
+                        self.risk_engine.release_risk(canonical_sym)
+                        logger.error(f"Arbiter execution error for {canonical_sym}: {e}", exc_info=True)
+                    finally:
+                        with self._execution_lock:
+                            self._execution_in_progress.discard(canonical_sym)
+                            if exec_res and exec_res.get("status") in ("FILLED", "PARTIAL", "UNKNOWN", "PLACED"):
+                                self._last_execution_time[canonical_sym] = time.time()
+                                logger.info(f"Execution lock released for {canonical_sym}. Cooldown {self._SAME_SYMBOL_COOLDOWN_SEC}s started.")
+                    if str((exec_res or {}).get("reason") or "").startswith("LATE_ENTRY"):
+                        # Nothing was sent, and a late setup can stay top-ranked for hours: try the next one.
+                        decision.decision = d_action
+                        continue
+                    # Single trade executed this pass
+                    break
+                else:
+                    self._mark_risk_refusal(decision, auth_res)
+                    reasons_disp = auth_res.get('reasons') or auth_res.get('reason') or 'Risk constraints'
+                    logger.info(f"Arbiter selection {canonical_sym} ({candidate.trade_style}) withheld by risk engine: {reasons_disp}. Evaluating next ranked candidate...")
+                    if _trace.blocked_by() is None:
+                        _trace.reject("RISK_ENGINE", "; ".join(map(str, reasons_disp)) if isinstance(reasons_disp, list) else str(reasons_disp))
+                    _dj.record_attempt(_trace)
+
+        if not dry_run:
+            self._announce_best_trades(best_found, sent)
+
+        # Liveness: the watchdog's loop-stall check reads this (it was set once at boot).
+        self._last_heartbeat = time.time()
+
+        # 3. Convert ranked opportunities to radar items for state manager and dashboard
+        radar_results = [cand.to_radar_item() for cand in ranked_candidates]
+
+        if radar_results:
+            # A1: one canonical radar sort key, shared with server.py — see
+            # jarvis/application/radar_sort.py. (Used to be a drifted copy here.)
+            radar_results.sort(key=radar_sort_key, reverse=True)
+            self.state_manager.update_radar(radar_results)
+
+        return radar_results
+
+    def _orchestration_loop(self):
+        """Ultra-fast parallel multi-style radar scan loop (<50ms latency)."""
+        while self._running:
+            try:
+                self._orchestration_loop_single_pass()
+            except Exception as e:
+                logger.error(f"Orchestration loop error: {e}", exc_info=True)
+            forward_test = getattr(self, "forward_test", None)
+            if forward_test is not None:
+                forward_test.step()   # acts once per completed H4 bar; never raises
+            for lead in getattr(self, "research_leads", ()):
+                lead.step()           # once per completed bar per symbol; never raises
+
+            try:
+                session = SessionEngine.get_current_session()
+                # 2026-10-20 latency tuning: measured on this box the full
+                # 9-pipeline pass (3 symbols x 3 styles: context + regime +
+                # analyst cluster + dissector + gates) took ~1.3-3.5s while the
+                # loop slept only 3.0s in prime, so the engine was
+                # CPU-saturated nearly continuously and the API/fill paths
+                # starved (risk_status replies stretched into seconds).
+                # Entries are M5-bar-driven anyway, and position integrity is
+                # owned by the state synchroniser / position monitor threads,
+                # so a 10s prime cadence does not lose entries but cuts the
+                # decision-CPU duty by ~3x. Off-prime has no SCALP activity
+                # worth power-splitting; 20s keeps the radar informative.
+                sleep_interval = 10.0 if session.is_prime_session else 20.0
+            except Exception:
+                sleep_interval = 12.0
+            time.sleep(sleep_interval)
+
+    def emergency_stop(self, reason: str = "OPERATOR_EMERGENCY_STOP: Trading manually halted by user", close_positions: bool = False) -> Dict[str, Any]:
+        """Emergency stop: trips circuit breaker, cancels pending orders, optionally closes positions."""
+        self.circuit_breaker.trip(reason)
+        if hasattr(self, "risk_engine") and hasattr(self.risk_engine, "circuit_breaker"):
+            self.risk_engine.circuit_breaker.trip(reason)
+
+        from jarvis.execution.mt5_client import cancel_all_checked, close_all_checked, stop_result
+        cancelled, closed, problems = 0, 0, []
+        if getattr(self, "mt5_client", None):
+            cancelled, problem = cancel_all_checked(self.mt5_client)
+            problems.append(problem)
+            if close_positions:
+                results, closed, problem = close_all_checked(self.mt5_client)
+                problems.append(problem)
+                for res in results:
+                    self._label_close(res, "EMERGENCY_STOP")
+
+        out = stop_result(reason, cancelled, closed, problems)
+        logger.warning(f"🚨 EMERGENCY STOP ACTIVATED: {reason} | Cancelled {cancelled} orders | Closed {closed} positions"
+                       + (f" | {out['error']}" if out.get("error") else ""))
+        return out
+
+    def resume_trading(self) -> Dict[str, Any]:
+        """Resets circuit breaker and restores trading authorization."""
+        self.circuit_breaker.reset()
+        if hasattr(self, "risk_engine") and hasattr(self.risk_engine, "circuit_breaker"):
+            self.risk_engine.circuit_breaker.reset()
+        if hasattr(self, "risk_engine") and hasattr(self.risk_engine, "drawdown_guard"):
+            account = None
+            if self.mt5_client and hasattr(self.mt5_client, "get_account_snapshot"):
+                account = self.mt5_client.get_account_snapshot()
+            eq = getattr(account, "equity", 0.0) or (self.state_manager.account.equity if self.state_manager and self.state_manager.account else 0.0)
+            if eq > 0:
+                # Do NOT call reset_baselines() here: it would also move
+                # peak_equity down to today's equity, erasing the max-drawdown
+                # history and letting a resumed account trade through a breach.
+                self.risk_engine.drawdown_guard.resume_baselines(eq)
+                logger.info(f"✅ DAILY LOSS BASELINE RE-ANCHORED to ${eq:,.2f} (peak preserved)")
+        logger.info("✅ TRADING RESUMED: Circuit breaker and drawdown baselines reset by operator.")
+        return {
+            "status": "SUCCESS",
+            "circuit_breaker": "RESET"
+        }
+
+    def reset_daily_limit(self) -> Dict[str, Any]:
+        """Operator reset of today's loss budget: the day starts again from current equity.
+
+        Touches only the daily counters (drawdown guard day-start equity, loss-cooldown daily P&L
+        and per-symbol trade counts). Peak equity, the circuit breaker and loss-streak cooldowns stay.
+        """
+        from datetime import datetime, timezone
+        eq = self._operator_equity()
+        if eq <= 0:
+            return {"status": "FAILED", "error": "no account equity to start the day from"}
+        self.risk_engine.drawdown_guard.resume_baselines(eq)
+        # shortcut: loss-cooldown daily P&L lives in memory, so an engine restart rebuilds today from
+        # trade history and the 4% lockout can return; persist it if that matters.
+        self.risk_engine.loss_cooldown.reset_daily(datetime.now(timezone.utc).date().isoformat())
+        logger.info(f"✅ DAILY LIMIT RESET by operator: day restarts from ${eq:,.2f}")
+        return {"status": "SUCCESS", "daily_start_equity": round(float(eq), 2)}
+
+    def reset_drawdown_peak(self) -> Dict[str, Any]:
+        """Operator reset of the drawdown peak: peak, weekly and daily baselines all move to current equity,
+        so drawdown reads 0% and its size cut lifts. This forgives a real loss; it is an explicit operator choice."""
+        eq = self._operator_equity()
+        if eq <= 0:
+            return {"status": "FAILED", "error": "no account equity to anchor the peak to"}
+        guard = self.risk_engine.drawdown_guard
+        old_peak = float(guard.peak_equity or 0.0)
+        guard.reset_baselines(eq)
+        self.risk_engine.loss_cooldown.peak_equity = float(eq)  # its cached copy of the peak
+        logger.warning(f"⚠️ DRAWDOWN PEAK RESET by operator: ${old_peak:,.2f} -> ${eq:,.2f}")
+        return {"status": "SUCCESS", "previous_peak": round(old_peak, 2), "peak_equity": round(float(eq), 2)}
+
+    def _operator_equity(self) -> float:
+        account = None
+        if self.mt5_client and hasattr(self.mt5_client, "get_account_snapshot"):
+            account = self.mt5_client.get_account_snapshot()
+        eq = getattr(account, "equity", 0.0) or (self.state_manager.account.equity if self.state_manager and self.state_manager.account else 0.0)
+        return float(eq or 0.0)

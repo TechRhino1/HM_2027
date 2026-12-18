@@ -1,0 +1,261 @@
+import logging
+import math
+import time
+from typing import Dict, Any, Optional
+
+logger = logging.getLogger("JARVIS_PositionSizer")
+
+# The same min-lot rejection repeats every scan (~12 s) while the stop is too wide for
+# the account; log it once per symbol per window, then at DEBUG.
+_REJECTION_LOG_WINDOW_S = 900.0
+_last_rejection_log: Dict[str, float] = {}
+
+
+def _log_rejection(sym_key: str):
+    now = time.monotonic()
+    if now - _last_rejection_log.get(sym_key, -1e18) >= _REJECTION_LOG_WINDOW_S:
+        _last_rejection_log[sym_key] = now
+        return logger.warning
+    return logger.debug
+
+
+class PositionSizer:
+    """Calculates risk-controlled lot sizes adjusted for symbol contract specifications and account balance."""
+    
+    @staticmethod
+    def get_max_lot_cap(account_balance: float, symbol: str = "") -> float:
+        """Returns safe maximum lot size cap based on account equity to protect against errant large lot entries."""
+        from jarvis.risk.account_tier import get_max_lot_cap as tier_lot_cap
+        return tier_lot_cap(account_balance, symbol)
+
+    @staticmethod
+    def calculate_lot_size(
+        account_balance: float,
+        entry_price: float,
+        sl_price: float,
+        risk_pct: float,
+        symbol_info: Dict[str, Any],
+        invalidation_risk_coefficient: float = 1.0,
+        atr_ratio: float = 1.0,
+        current_drawdown_pct: float = 0.0,
+        model_confidence: float = 0.60,
+        pattern_sample_size: int = 0,
+        portfolio_heat_multiplier: float = 1.0,
+        is_second_trade: bool = False,
+        target_rr: float = 2.0,
+        trade_style: str = "",
+        min_lot_multiplier: Optional[float] = None,
+    ) -> float:
+        risk_distance = abs(entry_price - sl_price)
+        if not all(math.isfinite(x) for x in (
+            account_balance, risk_distance, risk_pct or 0, portfolio_heat_multiplier,
+            invalidation_risk_coefficient, model_confidence,
+        )) or invalidation_risk_coefficient <= 0:
+            return 0.0
+        if risk_distance <= 0 or account_balance <= 0 or not risk_pct or risk_pct <= 0:
+            return 0.0
+        # The caller's risk_pct is the ceiling. Captured before vol_scalar (max 1.25x) can lift it.
+        caller_cap = float(risk_pct) if risk_pct and risk_pct > 0 else 0.0
+
+        # Adjust risk_pct based on volatility and drawdown — softened to preserve profitability
+        sym_name = str(
+            (symbol_info.get("name") or symbol_info.get("symbol") or symbol_info.get("canonical") or "")
+            if symbol_info else ""
+        ).upper()
+        is_high_vol = any(x in sym_name for x in ["XAU", "GOLD", "BTC", "OIL", "US30", "NAS100", "US100"])  # US100Cash# is the broker's NAS100
+        if is_high_vol:
+            risk_pct *= 0.92  # Was 0.85 — high-vol assets penalized too harshly
+
+        # --- Volatility targeting (P1-1) -------------------------------------
+        # Scale the risk budget so a trade contributes roughly constant volatility
+        # whatever the regime. atr_ratio is realised ATR / the symbol's own typical
+        # ATR, so it is already normalised per symbol — no fixed pip or percentage
+        # thresholds. Replaces the old step rule (`atr_ratio > 1.5 -> *0.85`), which
+        # was flat everywhere except above an arbitrary cut-off and in practice never
+        # fired at all: no caller passed atr_ratio, so it defaulted to 1.0.
+        atr_ratio_safe = min(3.0, max(0.33, float(atr_ratio))) if atr_ratio and atr_ratio > 0 else 1.0
+        vol_scalar = max(0.40, min(1.25, 1.0 / atr_ratio_safe))
+        risk_pct *= vol_scalar
+
+        # NOTE: Drawdown-based sizing reduction is handled by DrawdownGuard's
+        # tier multiplier, which flows in through ``portfolio_heat_multiplier``
+        # (combined with portfolio heat).  Do NOT apply a second drawdown penalty
+        # here — that caused triple-counting (guard × sizer × heat) and reduced
+        # effective risk by ~97%, making all trades impossible on micro accounts.
+
+        # Adaptive Second-Trade position discount: scale to 75% to prevent overconcentration
+        if is_second_trade:
+            risk_pct *= 0.75
+
+        # Portfolio heat scaling (e.g. 1.0x Normal, 0.75x Moderate, 0.50x High)
+        # 0.0 is an explicit HALT from the drawdown guard / daily-loss tier / loss-streak
+        # breaker. Flooring it to 0.25 (and then the micro floor) kept trading through halts.
+        if portfolio_heat_multiplier <= 0:
+            return 0.0
+        risk_pct *= max(0.25, min(1.0, portfolio_heat_multiplier))
+
+        # Fractional Kelly is computed for reporting but deliberately NOT used for
+        # sizing. Quarter-Kelly saturates at its 1.50 cap for every plausible (p, R) —
+        # (0.60, 2.0) already yields 10.0 — so it contributed a constant +0.75pp
+        # rather than information, and `model_confidence` is not yet calibrated
+        # (see P0-1). Sizing off an uncalibrated probability is not defensible.
+        p = max(0.20, min(0.95, model_confidence))
+        R = max(1.20, min(5.0, float(target_rr)))  # Regime-adaptive payoff ratio
+        full_kelly = (p * R - (1.0 - p)) / R
+        kelly_pct = (full_kelly / 4.0) * 100.0 if full_kelly > 0 else 0.0
+
+        conviction_factor = max(0.70, min(1.35, (model_confidence / 0.60)))
+
+        # P3: Evidence strength scaling — more rewarding for proven patterns, less punitive for small samples
+        if pattern_sample_size >= 30:
+            evidence_factor = 1.15  # Was 1.10
+        elif pattern_sample_size >= 15:
+            evidence_factor = 1.08  # Was 1.05
+        elif pattern_sample_size >= 5:
+            evidence_factor = 1.02  # Was 1.00
+        elif pattern_sample_size >= 3:
+            evidence_factor = 0.97  # Was 0.90 — harsh penalty suppressed early learning
+        else:
+            evidence_factor = 1.00
+
+        combined_scaler = max(0.65, min(1.40, conviction_factor * evidence_factor))
+
+        # The configured ceiling is a real ceiling.
+        #
+        # This clamped to a HARDCODED literal 1.50 while `max_risk_per_trade_pct`
+        # (config/settings.json, default 0.5) is the documented limit -- and it
+        # applied `invalidation_risk_coefficient` and `combined_scaler` OUTSIDE
+        # the clamp, so a high-conviction trade scaled the 0.5 base by up to
+        # ~1.55x and the setting was never actually enforced. Measured on the
+        # live book: 27 real trades breached it, the worst risking 39% of equity
+        # (78x the limit).
+        #
+        # The multipliers may now only REDUCE risk below the caller's ceiling,
+        # never inflate past it -- which is what "max risk per trade" means.
+        # ``RiskEngine`` passes ``max_risk_per_trade_pct`` here, so in production
+        # the ceiling IS the configured limit; clamping to the caller's own value
+        # keeps this function honest about its contract rather than silently
+        # overriding an explicit argument with a hardcoded global.
+        #
+        # Consequence worth knowing: the micro-account floor further down allows
+        # the broker minimum lot whenever the risk it forces is <= 2x the target,
+        # so tightening the target also tightens that floor. On a $762 account
+        # XAUUSD at a 0.01 minimum lot risks 1.31%, which is under 2x the old
+        # inflated 0.776% but over 2x the honest 0.575% -- so such a trade is now
+        # refused. That is the correct answer to "you cannot risk 0.5% here",
+        # but it does mean small accounts stop trading wide-stop symbols.
+        # One sizing rule for every account size (risk policy 2026-11-16): the
+        # multipliers may only REDUCE risk below the configured target. The old
+        # micro branch lifted small accounts to 1.25-2.5% per trade.
+        ceiling = min(float(risk_pct), caller_cap) if risk_pct and risk_pct > 0 else 0.0
+        scaled = risk_pct * invalidation_risk_coefficient * combined_scaler
+        effective_risk_pct = min(ceiling, max(0.10, scaled)) if ceiling > 0 else max(0.10, scaled)
+        if ceiling > 0 and scaled > ceiling + 1e-9:
+            logger.debug(
+                "[%s] risk clamped: multipliers wanted %.2f%%, ceiling is %.2f%% "
+                "(max_risk_per_trade_pct)", sym_name, scaled, ceiling,
+            )
+        logger.debug(
+            f"[{sym_name}] risk target {effective_risk_pct:.2f}% "
+            f"(base {risk_pct:.2f}% after vol_scalar {vol_scalar:.2f}; "
+            f"kelly {kelly_pct:.2f}% computed)"
+        )
+        from jarvis.data.symbol_registry import get_dollar_risk_per_price_unit
+        from jarvis.risk.account_tier import (
+            get_nano_risk_cap,
+            get_max_lot_cap as tier_lot_cap
+        )
+        
+        sym_key = sym_name if sym_name else (str(symbol_info.get("canonical", "EURUSD")).upper() if symbol_info else "EURUSD")
+        max_dollars, max_pct = get_nano_risk_cap(account_balance, sym_key)
+
+        risk_amount_dollars = account_balance * (effective_risk_pct / 100.0)
+        dollar_risk_per_unit = get_dollar_risk_per_price_unit(sym_key, symbol_info)
+        dollar_risk_per_lot = risk_distance * dollar_risk_per_unit
+
+        min_vol = float(symbol_info.get("volume_min") or 0.01) if symbol_info else 0.01
+        max_vol = float(symbol_info.get("volume_max") or 100.0) if symbol_info else 100.0
+        vol_step = float(symbol_info.get("volume_step") or 0.01) if symbol_info else 0.01
+        vol_step = max(1e-4, vol_step)
+
+        if (not all(math.isfinite(x) for x in (dollar_risk_per_lot, min_vol, max_vol, vol_step))
+                or dollar_risk_per_lot <= 0 or min_vol <= 0 or max_vol < min_vol):
+            return 0.0
+
+        # Precise lot sizing formula across all asset classes & currency quote conventions
+        raw_lots = risk_amount_dollars / dollar_risk_per_lot
+
+        # ── Nano & Micro Account Handling ───────────────────────────────────
+        # The broker minimum lot (0.01) can force more risk than the calibrated
+        # percentage target on smaller accounts ($50–$250 nano tier).
+        # We allow the 0.01 lot floor when actual risk dollars is within the
+        # calibrated dollar ceiling ($5.00 non-gold, $6.00 gold) and either
+        # risk pct is within cap (5.0%) OR risk dollars is <= $3.50 (nano stop floor).
+        if raw_lots < min_vol:
+            actual_risk_dollars = min_vol * dollar_risk_per_lot
+            actual_risk_pct = (actual_risk_dollars / (account_balance + 1e-9)) * 100.0
+
+            # Symbol-specific min-lot headroom: Gold contract specifications (100 oz)
+            # require up to 3.5% min-lot risk on standard/micro retail accounts ($250-$1,000)
+            from jarvis.risk.account_tier import min_lot_risk_cap
+            eff_max_dollars, eff_max_pct = min_lot_risk_cap(account_balance, sym_key, trade_style)
+            if eff_max_pct <= max_pct:  # keep the caller's cap when it is not widened
+                eff_max_dollars, eff_max_pct = max_dollars, max_pct
+            # A reduction that cannot shrink the lot shrinks the allowance instead (drawdown, daily
+            # loss, loss streak, correlation, heat): on a minimum-lot account none of them bound.
+            _cut = portfolio_heat_multiplier if min_lot_multiplier is None else min_lot_multiplier
+            _cut = max(0.25, min(1.0, _cut))
+            eff_max_dollars, eff_max_pct = eff_max_dollars * _cut, eff_max_pct * _cut
+
+            # The broker minimum may exceed the target; allow it only up to the
+            # policy's min-lot ceiling, for every account size.
+            min_lot_ok = (
+                actual_risk_dollars <= eff_max_dollars + 1e-9
+                and actual_risk_pct <= eff_max_pct + 1e-9
+            )
+            cap_text = f"${eff_max_dollars:.2f} / {eff_max_pct:.2f}%"
+
+            if not min_lot_ok:
+                _log_rejection(sym_key)(
+                    f"REJECTED [{sym_key}]: Minimum lot size ({min_vol}) would force "
+                    f"{actual_risk_pct:.2f}% / ${actual_risk_dollars:.2f} risk "
+                    f"(target was {effective_risk_pct:.2f}%, cap was {cap_text}). "
+                    f"Account balance too small for this symbol/stop-distance combination."
+                )
+                return 0.0
+            logger.info(
+                f"NANO/MICRO ACCOUNT [{sym_key}]: Using minimum lot {min_vol} "
+                f"(risk: {actual_risk_pct:.1f}% / ${actual_risk_dollars:.2f} on "
+                f"${account_balance:.0f} equity; target was {effective_risk_pct:.2f}%)."
+            )
+            final_lots = min_vol
+        else:
+            final_lots = min(raw_lots, max_vol)
+
+        if final_lots <= 0.0:
+            return 0.0
+
+        # Hard lot cap from account tier system. Its lot counts are calibrated for large contracts
+        # (FX 100k, metals 100-5000); on a 1-unit crypto/index contract 0.05 lots is a ~$1 risk, so
+        # it silently cut a 1% crypto trade ~7x. The dollar-risk cap below still binds there.
+        contract = float((symbol_info or {}).get("trade_contract_size") or 0.0)
+        lot_cap = tier_lot_cap(account_balance, sym_key) if (contract <= 0 or contract >= 100) else max_vol
+        final_lots = min(final_lots, lot_cap)
+        if lot_cap < min_vol:
+            return 0.0
+
+        # Enforce that scaled lot size does not exceed dollar risk budget
+        if final_lots * dollar_risk_per_lot > max_dollars:
+            final_lots = max(min_vol, math.floor((max_dollars / dollar_risk_per_lot) / vol_step) * vol_step)
+            final_lots = min(final_lots, lot_cap)
+
+        # Volume step rounding (floor to prevent exceeding risk budget)
+        # 1e-6, not 1e-9: an exact budget (e.g. 0.02 lots) computes as 0.0199999... and
+        # lost a whole step; the removed milestone round-up used to mask this.
+        steps = math.floor(((final_lots - min_vol) / vol_step) + 1e-6)
+        final_lots = min(max_vol, max(min_vol, min_vol + steps * vol_step))
+
+
+        from jarvis.data.symbol_registry import volume_decimals
+        return round(final_lots, volume_decimals(vol_step))
+

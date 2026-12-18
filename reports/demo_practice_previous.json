@@ -1,0 +1,237 @@
+{
+    "practice_mode":  true,
+    "deployment_overrides":  [
+                                 {
+                                     "symbol":  "BTCUSD",
+                                     "style":  "DAY_TRADING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "BTCUSD",
+                                     "style":  "SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "BTCUSD",
+                                     "style":  "H4_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "BTCUSD",
+                                     "style":  "D1_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "ETHUSD",
+                                     "style":  "SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "ETHUSD",
+                                     "style":  "H4_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "ETHUSD",
+                                     "style":  "D1_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "GER40",
+                                     "style":  "DAY_TRADING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "GER40",
+                                     "style":  "SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "GER40",
+                                     "style":  "H4_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "GER40",
+                                     "style":  "D1_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "NZDUSD",
+                                     "style":  "DAY_TRADING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "NZDUSD",
+                                     "style":  "SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "NZDUSD",
+                                     "style":  "H4_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "NZDUSD",
+                                     "style":  "D1_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "SOLUSD",
+                                     "style":  "SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "SOLUSD",
+                                     "style":  "H4_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "SOLUSD",
+                                     "style":  "D1_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "UK100",
+                                     "style":  "DAY_TRADING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "UK100",
+                                     "style":  "SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "UK100",
+                                     "style":  "H4_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "UK100",
+                                     "style":  "D1_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "XAGUSD",
+                                     "style":  "SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "XAGUSD",
+                                     "style":  "H4_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "XAGUSD",
+                                     "style":  "D1_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "XAUUSD",
+                                     "style":  "DAY_TRADING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "XAUUSD",
+                                     "style":  "SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "XAUUSD",
+                                     "style":  "H4_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 },
+                                 {
+                                     "symbol":  "XAUUSD",
+                                     "style":  "D1_SWING",
+                                     "since":  "2026-12-03",
+                                     "stop_after_trades":  10,
+                                     "stop_below_r":  -0.1,
+                                     "reason":  "demo practice: user approved 2026-12-03 to see trades; cell lost in backtest"
+                                 }
+                             ]
+}

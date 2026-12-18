@@ -1,0 +1,107 @@
+{
+  "requested_days": 365,
+  "timeframes": [
+    "H4"
+  ],
+  "symbols": [
+    "CA60",
+    "NETH25"
+  ],
+  "series_ok": 2,
+  "series_failed": 0,
+  "datasets": [
+    {
+      "symbol": "CA60",
+      "requested_symbol": "CA60",
+      "broker_symbol": "CA60Cash#",
+      "timeframe": "H4",
+      "days": 365,
+      "rows": 1002,
+      "start": "2025-12-18 18:00:00+00:00",
+      "end": "2026-12-18 14:00:00+00:00",
+      "span_days": 364.83,
+      "full_window": true,
+      "provenance": "MT5_TERMINAL_REAL",
+      "synthetic": false,
+      "quality": {
+        "ok": true,
+        "rows": 1002,
+        "weekend_bars": 0,
+        "nonuniform_gaps": 251,
+        "zero_spread_rows": 0,
+        "issues": []
+      },
+      "meta": {
+        "name": "CA60",
+        "broker_symbol": "CA60Cash#",
+        "digits": 2,
+        "point": 0.01,
+        "pip_size": 0.01,
+        "tick_value": 0.01,
+        "contract_size": 1.0,
+        "category": "INDEX",
+        "typical_spread_pips": 96.0,
+        "min_lot": 0.1,
+        "lot_step": 0.1
+      },
+      "fetched_at": "2026-12-18T17:18:46.338382+00:00",
+      "requested_days": 365
+    },
+    {
+      "symbol": "NETH25",
+      "requested_symbol": "NETH25",
+      "broker_symbol": "NETH25Cash#",
+      "timeframe": "H4",
+      "days": 365,
+      "rows": 1016,
+      "start": "2025-12-18 18:00:00+00:00",
+      "end": "2026-12-18 14:00:00+00:00",
+      "span_days": 364.83,
+      "full_window": true,
+      "provenance": "MT5_TERMINAL_REAL",
+      "synthetic": false,
+      "quality": {
+        "ok": true,
+        "rows": 1016,
+        "weekend_bars": 0,
+        "nonuniform_gaps": 255,
+        "zero_spread_rows": 0,
+        "issues": []
+      },
+      "meta": {
+        "name": "NETH25",
+        "broker_symbol": "NETH25Cash#",
+        "digits": 2,
+        "point": 0.01,
+        "pip_size": 0.01,
+        "tick_value": 0.01,
+        "contract_size": 1.0,
+        "category": "INDEX",
+        "typical_spread_pips": 40.0,
+        "min_lot": 0.1,
+        "lot_step": 0.1
+      },
+      "fetched_at": "2026-12-18T17:18:46.639158+00:00",
+      "requested_days": 365
+    }
+  ],
+  "coverage": {
+    "CA60": {
+      "H4": {
+        "rows": 1002,
+        "start": "2025-12-18 18:00",
+        "end": "2026-12-18 14:00",
+        "span_days": 364.8
+      }
+    },
+    "NETH25": {
+      "H4": {
+        "rows": 1016,
+        "start": "2025-12-18 18:00",
+        "end": "2026-12-18 14:00",
+        "span_days": 364.8
+      }
+    }
+  },
+  "failures": []
+}

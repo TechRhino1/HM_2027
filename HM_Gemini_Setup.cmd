@@ -1,0 +1,5 @@
+@echo off
+setlocal
+title HM-AI-V6 Gemini setup
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $name='GEMINI_API_KEY'; if ([Environment]::GetEnvironmentVariable($name,'User')) { Write-Host 'Gemini key already configured. No changes made.'; exit 0 }; $inputKey=Read-Host 'Paste your Gemini API key here and press Enter (hidden)' -AsSecureString; $value=[Net.NetworkCredential]::new('', $inputKey).Password.Trim(); if (!$value) {Write-Host 'Cancelled.'; exit 0}; if ($value.Length -lt 20 -or $value -match '\s|=') {Write-Host 'Enter just the key. Nothing saved.'; exit 1}; [Environment]::SetEnvironmentVariable($name,$value,'User'); if ([Environment]::GetEnvironmentVariable($name,'User') -ceq $value) {Write-Host 'Saved for this Windows user. Restart HM from a new terminal when safe.'} else {throw 'Could not confirm the setting.'}"
+pause
