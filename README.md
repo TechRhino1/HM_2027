@@ -1,277 +1,88 @@
-# HM Algo — Institutional Quantitative MT5 Trading System
+# HM Algo | MT5 demo trading and strategy research
 
-> ## ⚠️ STATUS (honest, current as of 2026-12-16)
->
-> **This is a stable, well-tested trading *platform* — not a proven profitable strategy.**
-> The main SMC/confluence engine has **no validated positive edge**: 0 of 384 symbol × style ×
-> target cells pass a cost-honest out-of-sample test; the "top edge" strategies previously
-> claimed in this README (`LIQUIDITY_SWEEP_REVERSAL`, `RANGE`) were measured negative and
-> disabled. The live demo record is ~31–34% win rate, profit factor 0.47–0.74 and net negative.
-> The honest gate therefore refuses essentially every setup; `default_mode` is `demo` and
-> `gates.practice_mode` admits some demo fills **to exercise the order path, not as evidence of profit**.
->
-> **Do not enable live trading.** Live requires positive out-of-sample expectancy, PF ≥ 1.2,
-> DD ≤ 5%, ≥8 symbols with edge, DSR ≥ 0.95, and an explicit `JARVIS_CONFIRM_LIVE=1`.
-> See `reports/NO_TRADES_AND_SMALL_ACCOUNT_2026-12-12.md` and `reports/LOSS_ROOT_CAUSE_AUDIT_2026-11-27.md`.
->
-> The feature descriptions below document the **architecture**, not measured performance.
-> Where a description conflicts with executable code, the code wins — the known differences
-> are called out inline.
+HM Algo connects to MetaTrader 5, evaluates trading signals, applies account and execution checks, and serves a local dashboard. It also runs independent strategy tests and offline historical comparisons.
 
-An institutional-grade, multi-factor adaptive algorithmic trading architecture built for MetaTrader 5 (MT5). The system integrates Smart Money Concepts (ICT/SMC), Wyckoff accumulation/distribution frameworks, Minervini Trend Templates, Volatility Contraction Patterns (VCP), dynamic Fractional Kelly risk management, and a **calibrated win-rate pipeline**. The calibration pipeline is a *refusal mechanism* (it estimates win probability and rejects setups without edge) — it does not create edge.
+**19 December 2026 · Demo evaluation**
+Profitability remains unproven. The [24-symbol study](reports/hourly_selection/report.md) recorded **−7.61R** across 856 qualifying simulated trades after spread costs and **−25.70R** at twice the spread. Keep the system on a demo account.
 
----
+## Start a demo session
 
-## 🏛️ Master Trader Architecture & Core Innovations
+Use Windows with Python 3.12 and the MT5 desktop terminal. Sign in to a **demo account** first. Demo mode can place broker orders on that account. Run the following in PowerShell.
 
-### 1. ICT Fair Value Gap (FVG) & Order Block (OB) Imbalance Engine
-- **Fair Value Gap Detection:** Identifies 3-candle price imbalance zones (unmitigated liquidity voids) across multiple timeframes.
-- **Order Block Mapping:** Locates high-volume displacement candles that create confirmed Breaks of Structure (BOS).
-- **Optimal Trade Entry (OTE):** Calculates precision Fibonacci retracement entries (62.0%, 70.5% sweet spot, and 79.0%) aligned with institutional dealing ranges.
-- **Imbalance Mitigation Tracking:** Actively filters out invalidated or mitigated zones in real time.
-
-### 2. Multi-Timeframe Institutional Dealing Range & Premium/Discount Filtering
-- **True HTF Equilibrium:** Computes institutional dealing ranges over 200-bar macroeconomic lookbacks.
-- **Directional Zone Enforcement:** Hard-blocks BUY entries in Premium zones (top 50% of range) and SELL entries in Discount zones (bottom 50% of range) unless supported by confirmed liquidity sweep reversals.
-
-### 3. Session Killzone Timing Engine
-- **Forex Session Gating:** Restricts Forex entries strictly to high-liquidity institutional windows:
-  - **London Open Killzone:** 07:00 – 10:00 UTC (initial directional expansion)
-  - **New York Open Killzone:** 12:00 – 15:00 UTC (highest volume & overlap)
-  - **London Close Window:** 15:00 – 17:00 UTC (mean reversion & position unwinding)
-  - **Asian Range Reference Box:** 00:00 – 07:00 UTC (defines liquidity boundary sweeps)
-
-### 4. Advanced Regime & Confluence Stack
-- **Wyckoff / ICT Fusion:** Recognizes Wyckoff Springs, Upthrusts, Accumulation/Distribution phases, and Change of Character (CHoCH).
-- **Minervini Trend Template & VCP:** Measures multi-stage volatility contractions and multi-timeframe moving average slope alignment.
-- **Hard Confluence Gate:** Enforces quality hurdles on the AI score *and* master confluence. Executable floors are per style/asset (56–70+ in `decision_engine.py:_gate_thresholds`, higher for indices/BTC), plus a master-confluence veto (18–24). The old "65 Forex / 55 commodities" summary is stale — the code is authoritative.
-
-### 5. Professional Trade Management & Execution Protocol
-> **Note:** the shipped defaults in `jarvis/execution/exit_policy.py` are the authority.
-> The "legacy" defaults are partial cash-out at **0.75R / 50%**, breakeven at **+2.0R**,
-> trail activation at **1.0R** with a **1.0× ATR** trail; several milestone/progress locks
-> ratchet the stop (some to −0.35R after a +1R peak). The live configured mode is
-> `exit_mode = institutional_lock` (lock at +1R, 0.7R trail) with crypto on the hold list.
-> Exit studies found **no rule beats the live lock in both halves of the data** — exits are
-> not the source of the losses.
-- **Asset-Adaptive Partial Exits:** legacy fast-cash partial at 0.75R/50%; `institutional_lock` instead moves the stop at +1R.
-- **Breakeven:** the shipped trigger is **+2.0R**, not 0.0R. A premature BE was a documented cause of past losses and was deliberately removed.
-- **ATR Trailing Stop:** default runner trail is **1.0× ATR** (not 1.5×), activated at 1.0R; the chandelier variant was tested and rejected.
-- **Time Stop:** live `evaluate_exit` closes a trade below +0.10R after **120 minutes**; the backtest's bar-count variant differs (a known parity gap being addressed).
-
-### 6. Consecutive Loss Circuit Breakers & Fractional Kelly Position Sizing
-- **Streak Protection:** `jarvis/risk/circuit_breaker.py` uses a 5-loss limit with a 3-loss velocity window; risk multipliers are 0.65× at 2 losses and 0.45× at 3 (`loss_cooldown.py` adds 15–30 min cooloffs). The "50% cut / 4-bar cooldown" summary is stale.
-- **Drawdown Halts:** the effective config uses `max_daily_loss_pct = 5.0` and `max_drawdown_pct = 20.0` (3% is stale). These count *booked* losses; open + incoming risk is a known gap (`FULL_AUDIT_2_2026-12-04.md` B2).
-- **Dynamic Kelly Allocation:** Quarter-Kelly is **computed and journalled but not applied** by the sizer; sizing uses configured risk % with reduce-only multipliers (drawdown, streak, heat, correlation, volatility).
-
-### 7. Execution Mode Safety Gate (`JARVIS_CONFIRM_LIVE=1`)
-- **Default Safety Guard:** If execution mode is configured to `"live"` without `JARVIS_CONFIRM_LIVE=1` explicitly set in environment variables, the system logs a prominent warning banner and safely forces execution mode to `"paper"`.
-- **Live Trading Safeguard:** Prevents accidental real-money order execution from unvalidated configuration files or default startup scripts.
-
-### 8. End-to-End Limit & Pending Order Pipeline
-- **Retracement & Level Routing:** Automatically routes setups to `BUY_LIMIT` or `SELL_LIMIT` pending orders when entry price requires retracement to key structural levels (FVG, Order Block, liquidity sweeps).
-- **Direction & Price Sanity Checks:** Validates limit price geometry (`BUY_LIMIT` < live bid, `SELL_LIMIT` > live ask) and falls back safely to market orders if price has already crossed the level.
-- **Watchdog Stale Cleanup:** Automatically cancels unfilled pending orders exceeding configurable TTL (default 30 mins) during background orchestrator ticks.
-- **Web Terminal UI & API:** Integrated `GET /api/pending_orders` and `POST /api/action/cancel_pending_order` endpoints with dedicated "Pending Orders" table tab in the Web Terminal.
-
-### 9. Secure Cookie Authentication Model
-- **HttpOnly & SameSite=Strict:** Authentication tokens are issued exclusively via secure `HttpOnly`, `SameSite=Strict` cookies, preventing token theft from client-side scripts.
-- **Zero LocalStorage Tokens:** Eliminates client-side JWT token storage in `localStorage` / `sessionStorage`.
-
-### 10. Asset-Class Specific Strategy Specialization
-- **Commodities (XAUUSD/Gold, XAGUSD/Silver):** High-momentum trend following and break-of-structure expansion with structure-anchored stops.
-- **Forex Majors (EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD, USDCHF, NZDUSD):** Range mean reversion (Bollinger Band 20, 2.0 SD with ADX < 22) and killzone liquidity sweep reversals.
-- **Crypto (BTCUSD, ETHUSD, SOLUSD):** High-volatility swing momentum and multi-timeframe FVG pullbacks.
-- **Indices (US30, NAS100, GER40, UK100):** Breakout momentum and session-driven volatility capture.
-
-### 11. Production Engineering & Active Alerting (6-Pillar Standards)
-- **Modular Microservices**: Decoupled packages with strict bounded contexts across intelligence, risk, execution, and API services.
-- **Version Control & Hygiene**: Strict `.gitignore` policy excluding all credentials, environment overrides, and private keys.
-- **Automated Test Coverage**: 180+ test files and ~3,900 unit and integration tests verifying risk gates, sizing, and execution.
-- **Zero Hardcoded Secrets**: Fully dynamic credential resolution via environment variables and local protected files.
-- **Active Alerting Engine**: Asynchronous, debounced real-time notifications for circuit breakers, drawdowns, and disconnects via webhooks (`JARVIS_ALERT_WEBHOOK_URL`).
-- **Comprehensive Runbooks**: See [`docs/PRODUCTION_ENGINEERING_STANDARDS.md`](docs/PRODUCTION_ENGINEERING_STANDARDS.md).
-
----
-
-## 🎯 New in v5.0 — Calibrated Win-Rate Pipeline
-
-### Four-Stage Split Architecture
-Win rate is treated as a **constrained objective**: maximise expectancy subject to `win_rate >= target`.
-
-| Stage | Module | Cost | Output |
-|---|---|---|---|
-| 1. Signal scan | `jarvis/backtesting/signal_scan.py` | ~30 s/symbol | Every directional candidate the live pipeline considered |
-| 2. Trade simulation | `jarvis/backtesting/trade_simulator.py` | ~1–2 s/geometry | Outcome in R for one exit geometry |
-| 3. Calibration | `jarvis/intelligence/winrate_targeting.py` | seconds | Per-symbol profile (walk-forward) |
-| 4. Entry selection | `jarvis/execution/entry_policy.py` | — | Allow / deny at runtime |
-
-### Key Pipeline Features
-- **Isotonic Calibration (PAV):** Maps confluence scores to realised win probabilities, making scores interpretable rather than arbitrary indices.
-- **Walk-Forward Cross-Validation:** `PurgedKFold` with embargo ensures geometry selection happens only on training folds, reported honestly on purged out-of-sample data.
-- **Regime-Edge Policy:** Learned per-symbol regime enable/disable decisions, fitted on training folds only to prevent test-set leakage.
-- **Hermetic Backtesting:** All persistent-state reads/writes are disabled during simulation (`jarvis.config.runtime`), guaranteeing reproducible and deterministic results.
-
----
-
-## 📐 Architecture Diagram
-
-```
-                RAW MARKET DATA (MT5 Feed / Tick & Bar OHLCV)
-                                     │
-                                     ▼
-                MULTI-TIMEFRAME ENGINE (D1 / H4 / H1 / M15 / M5)
-                                     │
-         ┌───────────────────────────┼───────────────────────────┐
-         ▼                           ▼                           ▼
-  ICT FVG & OB ENGINE         MARKET STRUCTURE           ORDER FLOW & SESSIONS
- (Imbalance, Mitigation,     (200-Bar P/D Range,        (Killzones, Volume Delta,
-   OTE 62%-79% Zones)         BOS, CHoCH, Swings)         Absorption Traps)
-         └───────────────────────────┬───────────────────────────┘
-                                     │
-                                     ▼
-                      MASTER CONFLUENCE SCORING ENGINE
-                 (Wyckoff + Minervini VCP + ICT Triple Confluence)
-                                     │
-                                     ▼
-                         AI DECISION & QUALITY GATE
-              (Hard Confluence >= 65, Session Gating, EV & R:R)
-                                     │
-                                     ▼
-                     DYNAMIC RISK & LOSS COOLDOWN MANAGER
-                (Fractional Kelly, 3-Loss Circuit Breaker, 3% DD)
-                                     │
-                                     ▼
-                     EXECUTION & ACTIVE TRADE MANAGEMENT
-              (Partials at 1.5R/1.8R, True BE, ATR Trail, 24-Bar Time Stop)
+```powershell
+git clone https://github.com/TechRhino1/HM_2027.git
+Set-Location HM_2027
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:JARVIS_ENABLE_TUNNEL = "0"
+$env:JARVIS_CONFIRM_LIVE = "0"
+.\.venv\Scripts\python.exe HM_start.py demo
 ```
 
----
+Confirm the startup log says **DEMO** and check the account in MT5. Open [the dashboard](http://127.0.0.1:8501). The commands disable automatic remote tunnels for this session. Set those environment variables again in a new shell.
 
-## 🛠️ Project Structure
+**Optional Gemini setup.** If you do not already have a local `.env`, copy [the example](.env.example) to `.env` in the repository root. Set `GEMINI_API_KEY` there and restart the engine. Keep credentials out of Git, logs and screenshots. Without a provider key, the text features can fall back to rule-based output.
 
+## What can place a trade?
+
+| Component | Scope | How to verify |
+| --- | --- | --- |
+| Main scanner | The [checked-in configuration](config/settings.json) allows USDCAD, uses H1 as its primary timeframe and disables practice mode. | Check scanner decisions and rejection reasons. A scan can finish without an order. |
+| Gold forward test | XAUUSD demo orders run independently of the scanner allowlist. | Look for `FT_GM12_XAUUSD` in broker comments and `FT_GM12` in logs. |
+| Bitcoin forward test | The local demo build adds BTCUSD. The implementation is pending publication on GitHub. | In the local build, look for `FT_BM48_BTCUSD` and `FT_BM48`. |
+| Offline research | The research scripts replay historical bars across a wider universe. | Count simulated results separately from MT5 fills and floating P&L. |
+
+The scanner evaluates market context, multi-timeframe signals and calibrated probabilities before risk and execution checks. Forward tests use their own entry and exit rules with [shared sizing and order checks](jarvis/forward_tests/base.py). A forward-test fill does not establish that the main scanner generated a trade.
+
+## H1 momentum rules
+
+Both strategies compare the latest completed hourly close with a previous close. A move larger than the stop distance triggers a signal in the direction of the move. The stop distance is 1.5 times the simple mean of the last 20 true ranges. The profit target is twice that distance.
+
+| Rule | [XAUUSD](jarvis/forward_tests/gold_momentum.py) | BTCUSD · local demo build |
+| --- | --- | --- |
+| Lookback | 12 bars | 48 bars |
+| Time exit from entry hour | 3 hours | 8 hours |
+| Maximum spread as a share of stop distance | 5% | 25% |
+| Eligible hour opens | Outside weekend and rollover exclusions | 12:00 UTC during New York daylight time, 12:00 and 13:00 UTC during standard time |
+
+The BTCUSD session starts at 12:00 UTC and ends before 18:00 UTC. The eight-hour holding period must finish before 17:00 New York time, which narrows the eligible hours shown above. The strategy can evaluate weekend bars when the broker is open.
+
+Entry checks run during the first three minutes of an eligible hour. They require a confirmed demo account, fresh broker data, an acceptable prior and current spread, and no existing position on the symbol. A local cooldown is reserved before order submission, so even an unsuccessful submission can delay another attempt. Check the strategy log and broker result before counting a fill.
+
+## Research and monitoring
+
+The following figures are historical simulations. **1R** is the initial planned risk per trade. The spread stress test doubles modeled spreads. Actual commissions, slippage and execution timing can change the result.
+
+| Study | Trades | Spread-adjusted | Double spread |
+| --- | ---: | ---: | ---: |
+| XAUUSD 12-bar momentum, three selected periods | 554 | +12.41R | +8.57R |
+| BTCUSD 48-bar session momentum, local research | 145 | +18.65R | +15.11R |
+| ETHUSD 24-bar momentum with a 3 ATR stop, local research | 96 | +8.20R | +3.09R |
+
+Gold lost money in the middle validation period. The Bitcoin and Ether variants were chosen after comparing results and both lost money in the earlier training period. ETHUSD, SOLUSD and ETHBTC variants from the wider-stop study remain research candidates. The local crypto regime study is pending publication.
+
+- [Hourly selection results](reports/hourly_selection/folds.csv) include rejected candidates. Check the `qualified` column before aggregating.
+- [Longer crypto comparison](reports/crypto_long/folds.csv) covers the earlier study, including the unfiltered BTCUSD baseline.
+- [Demo review](tools/research/restart_review.py) reads MT5 history from a fixed December 2026 baseline. Check the date before attributing trades to a restart. Hourly monitoring is scheduled separately from HM_start.
+
+### Reproduce the published studies
+
+Run these commands from the repository root with the environment above. They require local broker history at `data/market/real/<symbol>/<symbol>_H1_365d.parquet` and a matching `.manifest.json` per symbol. The [selection script](tools/research/hourly_selection.py) uses fixed December 2025–December 2026 boundaries and rewrites CSV results under `reports/`. Check symbol coverage before comparing runs.
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.research.hourly_selection
+.\.venv\Scripts\python.exe -m tools.research.hourly_selection --crypto
 ```
-HM-AI/
-├── jarvis/
-│   ├── analysts/               # Specialized AI analyst agents (Structure, Flow, Momentum, etc.)
-│   ├── backtesting/            # Event-driven backtesting engine, signal scanner & trade simulator
-│   ├── config/                 # Runtime execution mode (hermetic backtesting)
-│   ├── core/                   # Configuration, symbol registry, and regime classifiers
-│   ├── data/                   # Data schemas, database models, and symbol resolvers
-│   ├── execution/              # Entry policy, exit policy, limit order routing
-│   ├── intelligence/           # Decision engine, meta-labeling, win-rate targeting, self-learning
-│   ├── learning/               # Online ML, strategy bandit, walk-forward CV, sample weights
-│   ├── market/                 # FVG engine, session engine, market context, liquidity sweeps
-│   └── risk/                   # Loss cooldown manager, circuit breakers, HRP allocation, trade guard
-├── tests/                      # Automated pytest suite (~3,800 tests; hermetic, order-independent)
-├── tools/                      # Research tools (*_research.py), calibration, signal scan
-│   ├── backtests/              # Supported runners: run_mode_backtest, run_3month_backtest, fvg_standalone
-│   └── legacy_audits/          # Archived one-off audits and superseded backtest runners
-├── reports/                    # Research and backtest reports (see reports/INDEX.md)
-├── docs/                       # Architecture, audits, plans; docs/archive for old agent notes
-└── README.md                   # System documentation
-```
 
----
+## Developer reference
 
-## 🚀 Installation & Usage
+- [Architecture and module boundaries](docs/ARCHITECTURE.md)
+- [Engine startup and dashboard](HM_start.py)
+- [Strategy registration and orchestration](jarvis/application/orchestrator.py)
+- [Earlier architecture notes and historical benchmarks](https://github.com/TechRhino1/HM_2027/blob/836e6e8c04ae025c714db41330e784af7835a5ad/README.md)
 
-### 1. Environment Setup
-```bash
-# Clone the repository
-git clone https://github.com/TechRhino1/HM-AI.git
-cd HM-AI
-
-# Install dependencies
-pip install -r requirements.txt
-```
-
-### 2. Run Test Suite
+### Run the test suite
 Verify that the suite passes (network tests are deselected by default):
-```bash
-python -m pytest tests/ -v
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/ -v
 ```
-
-### 3. Calibrate Win-Rate Profiles
-Run the full four-stage calibration pipeline across all symbols:
-```bash
-python tools/calibrate_winrate.py --symbols ALL --target-wr 0.75
-```
-
-### 4. Run Real MT5 Backtests
-Ensure your MetaTrader 5 terminal is open and logged into your broker:
-```bash
-# Fetch 183 days of real bars for every timeframe the modes use
-python tools/fetch_multiframe_data.py --days 183 --symbols XAUUSD,EURUSD,GBPUSD,BTCUSD
-
-# Replay the production engine per mode (SWING / DAY_TRADING / SCALP)
-python tools/backtests/run_mode_backtest.py --workers 3 --days 183 --symbols XAUUSD,EURUSD,GBPUSD,BTCUSD
-
-# What every gate blocks, and whether the blocked trades would have made money
-python tools/gate_attribution.py --out <dir>
-```
-
----
-
-## 📊 Backtest Benchmarks (Real MT5 Data)
-
-> **These figures are historical and superseded.** They predate the 2026-11/12 audits and are
-> **not** evidence of a tradeable edge. Later cost-honest, pre-registered studies found
-> 0/384 cells with edge, DSR < 0.95 everywhere, and negative live expectancy. The headline
-> "71.78% win rate" below sits next to **expectancy −0.036R** (a losing system); the
-> "top edge strategy/regime" claims were disabled as losers. Read `reports/INDEX.md`, then
-> `reports/NO_TRADES_AND_SMALL_ACCOUNT_2026-12-12.md` and `reports/FULL_AUDIT_2_2026-12-04.md`
-> for the current verdict. `reports/INDEX.md` itself stops at 2026-11-29 — the December
-> reports are newer and more negative.
-
-### 3-Month Calibrated Profile (16 Symbols, 698 Trades)
-
-| Metric | Value |
-| :--- | :--- |
-| **Historical Period** | 3 Months (Real MT5 H1) |
-| **Symbols Traded** | 16 (Forex, Crypto, Commodities, Indices) |
-| **Total Trades** | 698 |
-| **Portfolio Win Rate** | 71.78% |
-| **Expectancy** | -0.036 R per trade |
-| **Payoff Ratio** | 0.341 |
-| **Max Drawdown** | 12.63% |
-| **Sharpe / Sortino** | -0.56 / -0.99 |
-| **Win-Rate Target Met** | 7/16 symbols out-of-sample |
-
-### 1-Year Multi-Asset Historical Benchmarks (43,800 H1 Bars)
-
-| Metric | Baseline (Initial) | Architecture V2 (Staggered 2.0R) | Architecture V3 (Multi-Tier Ratchet) |
-| :--- | :--- | :--- | :--- |
-| **Historical Period** | 12–18 Months (Real MT5 H1) | 12–18 Months (Real MT5 H1) | 12–18 Months (Real MT5 H1) |
-| **Total Bars Evaluated** | 43,800 H1 Bars | 43,800 H1 Bars | 43,800 H1 Bars |
-| **Total Trades Executed**| 418 trades | 261 trades | 206 trades |
-| **Portfolio Win Rate %** | 40.43% | 29.12% | **48.06%** (up to 52.5% on USDJPY) |
-| **Max Portfolio Drawdown**| 4.92% | 3.96% | **3.90%** (Robust Capital Preservation) |
-| **Catastrophic SL Exits**| 249 (59.6%) | 185 (70.9%) | **97 (47.1%)** (-61% loss events) |
-| **Top Edge Strategy** | — | — | **`LIQUIDITY_SWEEP_REVERSAL`** (PF 1.07, +$15.65) |
-| **Top Edge Regime** | — | — | **`RANGE`** (PF 1.92, 50.0% Win Rate) |
-
----
-
-## 🔒 Hermetic Backtesting Guarantee
-
-All persistent-state reads and writes on the decision path are disabled during simulation via `jarvis.config.runtime`:
-
-- `RealtimeOptimizer` reads no live PnL history
-- `OnlineMLPredictor` does not load or save model weights
-- `SelfLearningEngine` starts from neutral priors
-- `MetaLabeler` remains neutral (untrained)
-- `ConfidenceCalibrationEngine` does not influence scores
-
-This guarantees **reproducible, deterministic backtests** that measure the strategy as specified — not as mutated by unrelated live trading history.
-
----
-
-## 📚 Documentation
-
-- **[Architecture Reference](docs/ARCHITECTURE.md)** — Deep dive into system design, module boundaries, and invariants
-- **[Project Documentation](JARVIS_COMPLETE_PROJECT_DOCUMENTATION.txt)** — Complete feature and module documentation
-
----
-
-*Built with discipline. Backtested with honesty. Traded with edge.*
