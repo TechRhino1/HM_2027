@@ -29,7 +29,7 @@ Confirm the startup log says **DEMO** and check the account in MT5. Open [the da
 | --- | --- | --- |
 | Main scanner | The [checked-in configuration](config/settings.json) allows USDCAD, uses H1 as its primary timeframe and disables practice mode. | Check scanner decisions and rejection reasons. A scan can finish without an order. |
 | Gold forward test | XAUUSD demo orders run independently of the scanner allowlist. | Look for `FT_GM12_XAUUSD` in broker comments and `FT_GM12` in logs. |
-| Bitcoin forward test | The local demo build adds BTCUSD. The implementation is pending publication on GitHub. | In the local build, look for `FT_BM48_BTCUSD` and `FT_BM48`. |
+| Bitcoin forward test | BTCUSD uses a session filter and independent demo orders. | Look for `FT_BM48_BTCUSD` and `FT_BM48`. |
 | Offline research | The research scripts replay historical bars across a wider universe. | Count simulated results separately from MT5 fills and floating P&L. |
 
 The scanner evaluates market context, multi-timeframe signals and calibrated probabilities before risk and execution checks. Forward tests use their own entry and exit rules with [shared sizing and order checks](jarvis/forward_tests/base.py). A forward-test fill does not establish that the main scanner generated a trade.
@@ -38,7 +38,7 @@ The scanner evaluates market context, multi-timeframe signals and calibrated pro
 
 Both strategies compare the latest completed hourly close with a previous close. A move larger than the stop distance triggers a signal in the direction of the move. The stop distance is 1.5 times the simple mean of the last 20 true ranges. The profit target is twice that distance.
 
-| Rule | [XAUUSD](jarvis/forward_tests/gold_momentum.py) | BTCUSD · local demo build |
+| Rule | [XAUUSD](jarvis/forward_tests/gold_momentum.py) | [BTCUSD](jarvis/forward_tests/gold_momentum.py) |
 | --- | --- | --- |
 | Lookback | 12 bars | 48 bars |
 | Time exit from entry hour | 3 hours | 8 hours |
@@ -56,10 +56,10 @@ The following figures are historical simulations. **1R** is the initial planned 
 | Study | Trades | Spread-adjusted | Double spread |
 | --- | ---: | ---: | ---: |
 | XAUUSD 12-bar momentum, three selected periods | 554 | +12.41R | +8.57R |
-| BTCUSD 48-bar session momentum, local research | 145 | +18.65R | +15.11R |
-| ETHUSD 24-bar momentum with a 3 ATR stop, local research | 96 | +8.20R | +3.09R |
+| BTCUSD 48-bar session momentum ([results](reports/crypto_regimes/grid.csv)) | 145 | +18.65R | +15.11R |
+| ETHUSD 24-bar momentum with a 3 ATR stop ([results](reports/crypto_wide/grid.csv)) | 96 | +8.20R | +3.09R |
 
-Gold lost money in the middle validation period. The Bitcoin and Ether variants were chosen after comparing results and both lost money in the earlier training period. ETHUSD, SOLUSD and ETHBTC variants from the wider-stop study remain research candidates. The local crypto regime study is pending publication.
+Gold lost money in the middle validation period. The Bitcoin and Ether variants were chosen after comparing results and both lost money in the earlier training period. ETHUSD, SOLUSD and ETHBTC variants from the wider-stop study remain research candidates. The [crypto study](tools/research/crypto_regimes.py) separates historical comparisons from selections made using earlier periods. See the [standard](reports/crypto_regimes/selection.csv) and [wider-stop](reports/crypto_wide/selection.csv) selections. Negative training scores indicate that even the highest-ranked candidate failed the training threshold.
 
 - [Hourly selection results](reports/hourly_selection/folds.csv) include rejected candidates. Check the `qualified` column before aggregating.
 - [Longer crypto comparison](reports/crypto_long/folds.csv) covers the earlier study, including the unfiltered BTCUSD baseline.
@@ -72,6 +72,8 @@ Run these commands from the repository root with the environment above. They req
 ```powershell
 .\.venv\Scripts\python.exe -m tools.research.hourly_selection
 .\.venv\Scripts\python.exe -m tools.research.hourly_selection --crypto
+.\.venv\Scripts\python.exe -m tools.research.crypto_regimes
+.\.venv\Scripts\python.exe -m tools.research.crypto_regimes --wide
 ```
 
 ## Developer reference
