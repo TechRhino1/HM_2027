@@ -10,9 +10,7 @@
     "default_mode": "demo",
     "primary_timeframe": "H1",
     "allowed_symbols": [
-      "BTCUSD",
-      "EURUSD",
-      "XAUUSD"
+      "USDCAD"
     ],
     "use_calibrated_entry_policy": false,
     "max_daily_entries_per_symbol": 4,

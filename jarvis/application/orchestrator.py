@@ -361,6 +361,9 @@ class JarvisOrchestrator:
         # forward_tests.modes mode (off/shadow/real/auto) with a kill switch: jarvis/forward_tests/modes.py.
         from jarvis.forward_tests.modes import build_all as _build_modules
         self.research_leads += _build_modules(self)
+        if self.mode == "demo":
+            from jarvis.forward_tests.gold_momentum import GoldMomentum
+            self.research_leads.append(GoldMomentum(self))
         if getattr(SETTINGS.forward_tests, "sol_h4_trend", False):
             from jarvis.forward_tests.solusd_h4_trend import build as _build_sol_h4
             self.research_leads += _build_sol_h4(self)
