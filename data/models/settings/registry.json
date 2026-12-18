@@ -1,5 +1,5 @@
 {
-  "active": "v41",
+  "active": "v42",
   "versions": {
     "v1": {
       "file": "v1.json",
@@ -405,6 +405,16 @@
       "sha256": "2f8a16753868e83b",
       "parent": "v40",
       "created": "2026-12-18T10:47:27Z",
+      "reason": "persist trading.allowed_symbols",
+      "author": "dashboard",
+      "validation": {},
+      "status": "ACTIVE"
+    },
+    "v42": {
+      "file": "v42.json",
+      "sha256": "5f322ac189d23c4d",
+      "parent": "v41",
+      "created": "2026-12-18T18:34:26Z",
       "reason": "persist trading.allowed_symbols",
       "author": "dashboard",
       "validation": {},
