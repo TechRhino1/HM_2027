@@ -52,7 +52,8 @@ export interface Advice {
     trend?: { label?: string; sma20?: number; sma50?: number; sma20_slope_pct?: number };
   };
   evidence?: { score?: number; lean?: string; notes?: string[]; validated?: boolean };
-  direction_model?: { validated?: boolean; reason?: string };
+  validation?: { generated?: string; published?: boolean; n_test?: number; brier_model?: number; brier_base?: number; hit_rate?: number };
+  direction_model?: { p_up_5d?: number; validated?: boolean; reason?: string };
   vrp_history?: { available?: boolean; iv_above_rv_pct?: number; days?: number; from?: string; mean_iv_minus_rv?: number; worst_5pct?: number };
   expiry_desk?: {
     available?: boolean; is_expiry_day?: boolean; is_expiry_week?: boolean; days_to_expiry?: number;

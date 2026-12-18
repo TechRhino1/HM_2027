@@ -86,3 +86,14 @@ def test_a_chain_of_another_expiry_never_marks_a_live_trade(tmp_db, monkeypatch)
     monkeypatch.setattr("jarvis.markets.options.chain_analytics.analyse",
                         lambda c: {**_chain({100.0: (17.0, 1.0)}), "expiry": "29-Dec-2026"})
     assert ledger.score_open() == 0
+
+
+def test_one_snapshot_per_contract_per_pass(tmp_db, monkeypatch):
+    calls = []
+    for k in (100, 110):
+        legs = [{"strike": k, "type": "CE", "side": "BUY", "lots": 1, "price": 10}]
+        ledger.record(_advice("Long call", legs, 10, "debit", 16, 5))
+    monkeypatch.setattr("jarvis.markets.data.feeds.chain", lambda s, e: calls.append((s, e)))
+    monkeypatch.setattr("jarvis.markets.options.chain_analytics.analyse", lambda c: _chain({100: (17, 1), 110: (3, 1)}))
+    assert ledger.score_open() == 2
+    assert len(calls) == 1

@@ -159,3 +159,30 @@ def test_an_unknown_symbol_has_no_earnings_answer(monkeypatch):
 def test_indian_symbols_with_punctuation_use_tradingviews_spelling(monkeypatch, symbol, tv):
     monkeypatch.setattr(tradingview, "scan", lambda ids, m: {i: {"prov": PROV} for i in ids if i == tv})
     assert service.earnings_date(symbol, "IN")["date"] is None
+
+
+def test_requested_expiry_must_match(adviser):
+    result = adviser("NIFTY", "01-Jan-2000")
+    assert result["status"] == "NO_TRADE" and "Requested" in result["reason"]
+
+
+@pytest.mark.parametrize("field,value", [("lot_size", None), ("lot_size", 0), ("expiry", "01-Jan-2000")])
+def test_invalid_contract_stops_before_forecast(adviser, monkeypatch, field, value):
+    monkeypatch.setattr(fno.chain_analytics, "analyse", lambda c: {**_analysis(c.symbol), field: value})
+    monkeypatch.setattr(fno.volatility, "regime", lambda *a: pytest.fail("invalid contract reached forecast"))
+    assert adviser("NIFTY")["status"] == "NO_TRADE"
+
+
+@pytest.mark.parametrize("bid,ask", [(12, 10), (None, 10), (10, None), (-1, 1), (1, float("inf"))])
+def test_bad_quotes_are_not_executable(bid, ask):
+    for side in ("BUY", "SELL"):
+        assert fno.strategies.leg({"call": {"bid": bid, "ask": ask}}, "CE", side) is None
+
+
+def test_direction_features_are_causal_and_single_class_abstains():
+    import numpy as np
+    from jarvis.markets.signals import direction
+    bars = [{"close": i + 100} for i in range(500)]
+    assert not direction.walk_forward(bars)["published"]
+    assert direction.latest_probability(bars) is None
+    np.testing.assert_allclose(direction.features(bars)[:100], direction.features(bars[:100]), equal_nan=True)

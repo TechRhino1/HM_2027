@@ -17,9 +17,11 @@ from .pricing import greeks, implied_vol, years_to_expiry
 def mid(side: Optional[OptionSide]) -> Optional[float]:
     if not side:
         return None
-    if side.bid and side.ask and side.ask >= side.bid:
+    if side.bid and side.ask and 0 < side.bid <= side.ask and math.isfinite(side.ask):
         return (side.bid + side.ask) / 2
-    return side.ltp or None
+    if side.bid and side.ask:
+        return None  # Never substitute a trade for a crossed book.
+    return side.ltp if side.ltp and side.ltp > 0 and math.isfinite(side.ltp) else None
 
 
 def spread_pct(side: Optional[OptionSide]) -> Optional[float]:

@@ -97,13 +97,16 @@ def score_open() -> int:
         _init(con)
         rows = con.execute("SELECT id, symbol, expiry, lot_size, legs, entry_net, target, stop, is_credit FROM ledger WHERE status='OPEN'").fetchall()
     closed = 0
+    chains = {}  # One consistent snapshot per underlying and expiry in this pass.
     for rid, sym, exp, lot, legs_json, entry, target, stop, is_credit in rows:
         legs = json.loads(legs_json)
         if datetime.strptime(exp, "%d-%b-%Y").date() < datetime.now(IST).date():
             closed += _settle(rid, sym, legs, entry, lot, is_credit, exp)
             continue
         try:
-            an = chain_analytics.analyse(feeds.chain(sym, exp))
+            if (sym, exp) not in chains:
+                chains[sym, exp] = chain_analytics.analyse(feeds.chain(sym, exp))
+            an = chains[sym, exp]
         except Exception as exc:
             logger.info("ledger mark %s: %s", rid, exc)
             continue
@@ -127,9 +130,9 @@ def score_open() -> int:
                 reason = "stop"
         with _lock, _db() as con:
             if reason:
-                con.execute("UPDATE ledger SET status='CLOSED', closed_ts=?, exit_net=?, pnl_per_lot=?, exit_reason=? WHERE id=?",
+                result = con.execute("UPDATE ledger SET status='CLOSED', closed_ts=?, exit_net=?, pnl_per_lot=?, exit_reason=? WHERE id=? AND status='OPEN'",
                             (time.time(), value, round(pnl_unit * lot, 2), reason, rid))
-                closed += 1
+                closed += result.rowcount
             else:
                 con.execute("UPDATE ledger SET last_mark=?, last_pnl=? WHERE id=?", (value, round(pnl_unit * lot, 2), rid))
     return closed
@@ -157,9 +160,9 @@ def _settle(rid, sym, legs, entry, lot, is_credit, exp) -> int:
     value = sum((1 if l["side"] == "BUY" else -1) * (max(0.0, s - l["strike"]) if l["type"] == "CE" else max(0.0, l["strike"] - s)) * l["lots"] for l in legs)
     pnl_unit = value + (entry if is_credit else -entry)
     with _lock, _db() as con:
-        con.execute("UPDATE ledger SET status='CLOSED', closed_ts=?, exit_net=?, pnl_per_lot=?, exit_reason='expiry' WHERE id=?",
+        result = con.execute("UPDATE ledger SET status='CLOSED', closed_ts=?, exit_net=?, pnl_per_lot=?, exit_reason='expiry' WHERE id=? AND status='OPEN'",
                     (time.time(), value, round(pnl_unit * lot, 2), rid))
-    return 1
+    return result.rowcount
 
 
 def summary() -> Dict[str, Any]:

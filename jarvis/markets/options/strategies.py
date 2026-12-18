@@ -20,6 +20,9 @@ def leg(chain_row: Dict[str, Any], kind: str, side: str, lots: int = 1) -> Optio
     q = chain_row.get("call" if kind == "CE" else "put")
     if not q:
         return None
+    bid, ask = q.get("bid"), q.get("ask")
+    if not bid or not ask or not (0 < bid <= ask and math.isfinite(ask)):
+        return None
     price = q["ask"] if side == "BUY" else q["bid"]
     if not price:
         return None
@@ -91,7 +94,7 @@ def evaluate(legs: List[Dict[str, Any]], fwd: float, t: float, market_vol: float
         "unlimited_loss": unlimited_loss, "unlimited_gain": unlimited_gain, "breakevens": breakevens,
         "reward_risk": round(max_gain / risk, 2) if (max_gain and risk) else None,
         "market": market, "view": view,
-        "edge_per_lot": round((view["ev_per_unit"]) * lot_size) if view else None,
+        "edge_per_lot": round(ev * lot_size) if view else None,
         "cost_per_lot": round(cost * lot_size),
         "payoff_curve": [{"s": round(grid[i], 2), "pnl": round(pnl[i] * lot_size, 1)} for i in range(0, n + 1, 40)],
     }

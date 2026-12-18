@@ -23,27 +23,26 @@ MIN_BRIER_GAIN = 0.002  # absolute Brier improvement over the base rate required
 
 def features(bars: List[Dict[str, float]]) -> np.ndarray:
     c = np.array([b["close"] for b in bars], dtype=float)
-    h = np.array([b["high"] for b in bars], dtype=float)
-    lo = np.array([b["low"] for b in bars], dtype=float)
     v = np.array([b.get("volume") or 0.0 for b in bars], dtype=float)
-    n = len(c)
-    f = np.full((n, 8), np.nan)
-    lr = np.diff(np.log(c), prepend=np.nan)
-    for i in range(60, n):
-        w20, w5 = c[i - 19:i + 1], c[i - 4:i + 1]
-        up = np.clip(np.diff(c[i - 14:i + 1]), 0, None).sum()
-        dn = -np.clip(np.diff(c[i - 14:i + 1]), None, 0).sum()
-        rv5 = np.nanstd(lr[i - 4:i + 1])
-        rv20 = np.nanstd(lr[i - 19:i + 1])
-        vol20 = v[i - 19:i + 1].mean()
-        f[i] = [
-            math.log(c[i] / c[i - 1]), math.log(c[i] / c[i - 5]), math.log(c[i] / c[i - 20]),
-            c[i] / w20.mean() - 1, c[i] / c[i - 49:i + 1].mean() - 1,
-            (up / (up + dn) if up + dn > 0 else 0.5) - 0.5,
-            (rv5 / rv20 - 1) if rv20 > 0 else 0.0,
-            (v[i] / vol20 - 1) if vol20 > 0 else 0.0,
-        ]
-        _ = (h, lo, w5)
+    f = np.full((len(c), 8), np.nan)
+    if len(c) <= 60:
+        return f
+    windows = np.lib.stride_tricks.sliding_window_view
+    lr = np.diff(np.log(c))
+    last = c[60:]
+    for col, lag in enumerate((1, 5, 20)):
+        f[60:, col] = np.log(last / c[60-lag:-lag])
+    for col, length in enumerate((20, 50), 3):
+        f[60:, col] = last / windows(c, length).mean(axis=1)[61-length:] - 1
+    changes = windows(np.diff(c), 14)[46:]
+    total = np.abs(changes).sum(axis=1)
+    up = np.maximum(changes, 0).sum(axis=1)
+    f[60:, 5] = np.divide(up, total, out=np.full_like(up, .5), where=total>0) - .5
+    short = windows(lr, 5)[55:].std(axis=1)
+    long = windows(lr, 20)[40:].std(axis=1)
+    f[60:, 6] = np.divide(short, long, out=np.ones_like(short), where=long>0) - 1
+    volume = windows(v, 20)[41:].mean(axis=1)
+    f[60:, 7] = np.divide(v[60:], volume, out=np.ones_like(volume), where=volume>0) - 1
     return f
 
 
@@ -59,7 +58,7 @@ def walk_forward(bars: List[Dict[str, float]], first_train: int = 250, step: int
     from sklearn.preprocessing import StandardScaler
 
     X, y = features(bars), labels(bars)
-    ok = ~np.isnan(X).any(axis=1) & ~np.isnan(y)
+    ok = np.isfinite(X).all(axis=1) & np.isfinite(y)
     idx = np.where(ok)[0]
     if len(idx) < first_train + MIN_TEST:
         return {"published": False, "reason": f"only {len(idx)} usable days (need {first_train + MIN_TEST})"}
@@ -68,7 +67,7 @@ def walk_forward(bars: List[Dict[str, float]], first_train: int = 250, step: int
     while start < len(idx):
         test = idx[start:start + step]
         train = idx[:max(0, start - HORIZON)]  # embargo: drop training labels that overlap the test window
-        if len(train) < 100 or len(test) == 0:
+        if len(train) < 100 or len(test) == 0 or np.unique(y[train]).size < 2:
             start += step
             continue
         sc = StandardScaler().fit(X[train])
@@ -77,6 +76,8 @@ def walk_forward(bars: List[Dict[str, float]], first_train: int = 250, step: int
         p_base += [float(y[train].mean())] * len(test)
         truth += list(y[test])
         start += step
+    if not truth:
+        return {"published": False, "reason": "No two-class training windows"}
     pm, pb, t = np.array(p_model), np.array(p_base), np.array(truth)
     brier_m, brier_b = float(np.mean((pm - t) ** 2)), float(np.mean((pb - t) ** 2))
     hit = float(np.mean((pm > 0.5) == (t > 0.5)))
@@ -100,8 +101,8 @@ def latest_probability(bars: List[Dict[str, float]]) -> Optional[float]:
     from sklearn.linear_model import LogisticRegression
     from sklearn.preprocessing import StandardScaler
     X, y = features(bars), labels(bars)
-    ok = ~np.isnan(X).any(axis=1) & ~np.isnan(y)
-    if ok.sum() < 200 or np.isnan(X[-1]).any():
+    ok = np.isfinite(X).all(axis=1) & np.isfinite(y)
+    if ok.sum() < 200 or not np.isfinite(X[-1]).all() or np.unique(y[ok]).size < 2:
         return None
     sc = StandardScaler().fit(X[ok])
     m = LogisticRegression(C=0.5, max_iter=500).fit(sc.transform(X[ok]), y[ok])

@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 from ..data import feeds
 from ..data.models import TRUSTED_KINDS
-from ..data.nse import SourceError
+from ..data.nse import IST, SourceError
 from ..options import chain_analytics, expiry, premium_forecast, strategies, volatility
 
 logger = logging.getLogger(__name__)
@@ -102,10 +102,25 @@ def advise(symbol: str, expiry_date: Optional[str] = None) -> Dict[str, Any]:
                 "prov": feeds.unavailable("nse/bse option chain", str(exc)).to_dict()}
     an = chain_analytics.analyse(chain)
     prov = chain.prov.to_dict()
+    from ..signals import direction
+    registry = direction.registry()
+    record = registry.get("direction", {}).get(f"IN:{sym}", {})
+    validation = {k: record.get(k) for k in ("n_test", "brier_model", "brier_base", "hit_rate", "published")}
+    validation["generated"] = registry.get("generated")
+    blocked = {"symbol": sym, "prov": prov, "status": "NO_TRADE", "validation": validation}
+    if expiry_date and expiry_date != an["expiry"]:
+        return {**blocked, "reason": f"Requested {expiry_date}, received {an['expiry']}. Select a listed expiry."}
+    expiry_at = datetime.strptime(an["expiry"], "%d-%b-%Y").replace(hour=15, minute=30, tzinfo=IST)
+    if datetime.now(IST) >= expiry_at:
+        return {**blocked, "reason": "Contract expired. Select a later expiry."}
+    if not an.get("lot_size") or an["lot_size"] <= 0:
+        return {**blocked, "reason": "Lot size unavailable. Per-lot risk cannot be calculated."}
+    if prov["kind"] not in TRUSTED_KINDS:
+        return {**blocked, "reason": f"chain data is {prov['kind']}: recommendations need live or closing data"}
     vol = volatility.regime(sym, an["atm_iv"])
     evidence = _direction_evidence(an, vol)
     kind = "index" if sym in INDICES else "stock"
-    base = {"symbol": sym, "kind": kind, "prov": prov, "analytics": {k: v for k, v in an.items() if k != "strikes"},
+    base = {"validation": validation, "symbol": sym, "kind": kind, "prov": prov, "analytics": {k: v for k, v in an.items() if k != "strikes"},
             "volatility": vol, "evidence": evidence, "expiry_desk": expiry.desk(an)}
     base["institutional"] = _institutional(sym, kind, an)
 
@@ -114,19 +129,16 @@ def advise(symbol: str, expiry_date: Optional[str] = None) -> Dict[str, Any]:
     risk = _results_risk(sym, an["expiry"]) if kind == "stock" else None
     if risk:
         return {**base, "status": "NO_TRADE", "reason": risk}
-    if prov["kind"] not in TRUSTED_KINDS:
-        return {**base, "status": "NO_TRADE", "reason": f"chain data is {prov['kind']}: recommendations need live or closing data"}
     if not an["atm_iv"] or not vol.get("available") or not vol.get("forecast_vol"):
         return {**base, "status": "NO_TRADE", "reason": "implied or realised volatility unavailable, so expected value cannot be measured"}
 
     market_vol = an["atm_iv"] / 100
     view_vol = vol["forecast_vol"]
-    lot = an["lot_size"] or 1
+    lot = an["lot_size"]
     from .. import ledger
-    from ..signals import direction
     dv = direction.validated_view(sym, "IN", view_vol)
     base["direction_model"] = {k: v for k, v in dv.items() if k != "record"}
-    base["vrp_history"] = direction.registry().get("vrp", {}).get("IN:NIFTY")
+    base["vrp_history"] = registry.get("vrp", {}).get("IN:NIFTY")
     evaluated, chosen = [], None
     for c in strategies.candidates(an):
         r = strategies.evaluate(c["legs"], an["forward"], an["years_to_expiry"], market_vol, view_vol, lot,
@@ -137,11 +149,11 @@ def advise(symbol: str, expiry_date: Optional[str] = None) -> Dict[str, Any]:
             reasons.append(fam)
         if r["unlimited_loss"]:
             reasons.append("unlimited loss: the adviser only recommends defined-risk trades")
-        wide = [l for l in c["legs"] if (l["spread_pct"] or 99) > MAX_LEG_SPREAD_PCT[kind]]
+        wide = [l for l in c["legs"] if l["spread_pct"] is None or not 0 < l["spread_pct"] <= MAX_LEG_SPREAD_PCT[kind]]
         if wide:
             reasons.append(f"illiquid leg: {wide[0]['type']} {wide[0]['strike']:g} spread {wide[0]['spread_pct'] or 0:.1f}%")
         if r["edge_per_lot"] is None or r["edge_per_lot"] <= 0:
-            reasons.append(f"no edge after costs: expected ₹{r['edge_per_lot']}/lot under the realised-vol view")
+            reasons.append(f"no edge after entry spread: expected ₹{r['edge_per_lot']}/lot under the realised-vol view")
         elif r["edge_per_lot"] < 2 * r["cost_per_lot"] or (r["max_loss_per_lot"] and r["edge_per_lot"] < 0.01 * abs(r["max_loss_per_lot"])):
             reasons.append(f"edge too thin: ₹{r['edge_per_lot']}/lot vs cost ₹{r['cost_per_lot']} and max loss ₹{abs(r['max_loss_per_lot'] or 0)}")
         hold = ledger.held(c["name"], c["legs"])
@@ -162,7 +174,7 @@ def advise(symbol: str, expiry_date: Optional[str] = None) -> Dict[str, Any]:
     best = chosen[1]
     plan = _plan(best, an, lot)
     return {**base, "status": "RECOMMEND", "recommendation": best, "plan": plan, "strategies": evaluated,
-            "reasoning": _reasoning(best, an, vol, evidence)}
+            "reasoning": _reasoning(best, an, vol, evidence, base["vrp_history"], dv)}
 
 
 def _institutional(sym: str, kind: str, an: Dict[str, Any]) -> Dict[str, Any]:
@@ -254,9 +266,9 @@ def _plan(best: Dict[str, Any], an: Dict[str, Any], lot: int) -> Dict[str, Any]:
     }
 
 
-def _reasoning(best, an, vol, evidence) -> List[str]:
+def _reasoning(best, an, vol, evidence, vrp, dv) -> List[str]:
     out = [
-        f"{best['name']} chosen: expected ₹{best['edge_per_lot']}/lot after costs under realised volatility "
+        f"{best['name']} chosen: expected ₹{best['edge_per_lot']}/lot after entry spread under realised volatility "
         f"({vol['forecast_vol'] * 100:.1f}%) vs the market's implied {an['atm_iv']:.1f}%.",
         f"Probability of profit {best['view']['pop'] if best['view'] else '—'}% under that view; {best['market']['pop']}% under the market's own pricing.",
         f"Max loss ₹{best['max_loss_per_lot']}/lot; breakevens {', '.join(f'{b:g}' for b in best['breakevens'])}.",
@@ -265,12 +277,17 @@ def _reasoning(best, an, vol, evidence) -> List[str]:
     ]
     if vol.get("vol_view"):
         out.append(f"Volatility: {vol['vol_view']} (IV − RV20 = {vol['iv_minus_rv20']:+.1f} pts).")
-    from ..signals import direction
-    vrp = direction.registry().get("vrp", {}).get("IN:NIFTY") or {}
+    vrp = vrp or {}
     if vrp.get("available"):
         out.append(f"History: India VIX exceeded the next month's realised NIFTY volatility on {vrp['iv_above_rv_pct']}% of "
                    f"{vrp['days']} days since {vrp['from']} (mean {vrp['mean_iv_minus_rv']:+.1f} pts; worst 5% {vrp['worst_5pct']:+.1f}).")
-    out.append("No price-direction model has beaten the base rate out of sample, so no directional forecast is used.")
+    if dv.get("validated"):
+        out.append("The five-day direction forecast contributes to the volatility scenario.")
+    else:
+        out.append("The scenario uses zero directional drift. No validated forecast was applied.")
+    out.append("Estimates include entry spread only. Verify the contract lot, charges and exit liquidity separately.")
+    if an["symbol"] not in INDICES:
+        out.append("NSE stock options settle by physical delivery. The paper payoff excludes delivery funding and obligations.")
     out.append("Context (not validated, used only to pick the strategy family): " + "; ".join(evidence["notes"]))
     return out
 

@@ -130,6 +130,7 @@ function Verdict({ adv, loading, picked, onPick, symbol, expiry, expiries, lotSi
 }) {
   if (loading) return <Card title="AI adviser"><Loading rows={6} /></Card>;
   if (!adv) return <Card title="AI adviser"><Empty title="No advice yet" /></Card>;
+  const v = adv.validation;
   const rec = adv.recommendation, plan = adv.plan, ev = adv.evidence;
   const status = adv.status || "UNAVAILABLE";
   const tone = status === "RECOMMEND" ? "up" : status === "NO_TRADE" ? "warn" : "flat";
@@ -143,12 +144,30 @@ function Verdict({ adv, loading, picked, onPick, symbol, expiry, expiries, lotSi
         </div>
         {status !== "RECOMMEND" && adv.reason && <div className="muted">{adv.reason}</div>}
 
+        {v && isNum(v.brier_model) && isNum(v.brier_base) && (
+          <details>
+            <summary style={{ cursor: "pointer" }}>
+              Five-day direction · {adv.direction_model?.validated && isNum(adv.direction_model.p_up_5d)
+                ? pct(100 * adv.direction_model.p_up_5d, 1) + " chance of a higher close"
+                : "No active forecast"} · {num(v.n_test, 0)} test days
+            </summary>
+            <div className="grid mk-stats">
+              <MiniStat label="Model Brier score" value={num(v.brier_model, 5)} />
+              <MiniStat label="Baseline Brier score" value={num(v.brier_base, 5)} />
+              <MiniStat label="Direction hit rate" value={isNum(v.hit_rate) ? pct(100 * v.hit_rate, 1) : "—"} />
+            </div>
+            <div className="muted">Lower scores are better. The model needs at least 150 test days and a
+              0.002 improvement over historical up frequency. Direction measures the underlying close.
+              Option profit also depends on premium, volatility and time. Validation dated {v.generated || "unknown"}.</div>
+          </details>
+        )}
+
         {rec && (
           <>
             <div className="grid mk-stats">
-              <MiniStat label={<>Edge after costs / lot<Explain metric="edge_after_costs" value={rec.edge_per_lot} symbol={adv.symbol} /></>} value={inr(rec.edge_per_lot)} valueClass={isNum(rec.edge_per_lot) && rec.edge_per_lot > 0 ? "up" : "down"} />
-              <MiniStat label={<>POP · our view<Explain metric="pop" value={rec.view?.pop} symbol={adv.symbol} /></>} value={pct(rec.view?.pop, 1)} />
-              <MiniStat label="POP · market-implied" value={pct(rec.market?.pop, 1)} />
+              <MiniStat label={<>Estimated edge after spread / lot<Explain metric="edge_after_costs" value={rec.edge_per_lot} symbol={adv.symbol} /></>} value={inr(rec.edge_per_lot)} valueClass={isNum(rec.edge_per_lot) && rec.edge_per_lot > 0 ? "up" : "down"} />
+              <MiniStat label={<>Expiry profit chance · model<Explain metric="pop" value={rec.view?.pop} symbol={adv.symbol} /></>} value={pct(rec.view?.pop, 1)} />
+              <MiniStat label="Expiry profit chance · market" value={pct(rec.market?.pop, 1)} />
               <MiniStat label="Max loss / lot" value={rec.unlimited_loss ? "unlimited" : inr(rec.max_loss_per_lot)} valueClass="down" />
               <MiniStat label="Max gain / lot" value={rec.unlimited_gain ? "unlimited" : inr(rec.max_gain_per_lot)} valueClass="up" />
               <MiniStat label="Reward : risk" value={isNum(rec.reward_risk) ? fixed(rec.reward_risk, 2) : "—"} />
