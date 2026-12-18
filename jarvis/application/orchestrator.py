@@ -362,8 +362,8 @@ class JarvisOrchestrator:
         from jarvis.forward_tests.modes import build_all as _build_modules
         self.research_leads += _build_modules(self)
         if self.mode == "demo":
-            from jarvis.forward_tests.gold_momentum import BitcoinMomentum, GoldMomentum
-            self.research_leads.extend([GoldMomentum(self), BitcoinMomentum(self)])
+            from jarvis.forward_tests.gold_momentum import BitcoinMomentum, GoldMomentum, Ger40Breakout
+            self.research_leads.extend([GoldMomentum(self), BitcoinMomentum(self), Ger40Breakout(self)])
         if getattr(SETTINGS.forward_tests, "sol_h4_trend", False):
             from jarvis.forward_tests.solusd_h4_trend import build as _build_sol_h4
             self.research_leads += _build_sol_h4(self)

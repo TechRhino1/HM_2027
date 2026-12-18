@@ -514,7 +514,12 @@ def live_exit_geometry(symbol: str) -> Optional["ExitGeometry"]:
 
 
 _ENGINE_EVIDENCE: Dict[str, Any] = {"key": None, "rows": None, "payload": None}
-_STYLE_ALIASES = {"DAY": "DAY_TRADING", "INTRADAY": "DAY_TRADING"}
+# Match data_feed aliases while keeping unknown styles ineligible.
+_STYLE_ALIASES = {
+    "DAY": "DAY_TRADING", "INTRADAY": "DAY_TRADING",
+    "H4": "H4_SWING", "H4_TRADING": "H4_SWING",
+    "D1": "D1_SWING", "DAILY": "D1_SWING", "D1_TRADING": "D1_SWING",
+}
 
 
 def _engine_evidence(symbol: str) -> Optional[Dict[str, Dict[str, Any]]]:
@@ -612,7 +617,7 @@ def _evidence_refusal(symbol: str, style: Optional[str] = None) -> Optional[str]
         def _fails(st: str, row: Optional[Dict[str, Any]]) -> Optional[str]:
             return cell_refusal(symbol, st, row, min_trades, min_exp)
         if style:
-            st = _STYLE_ALIASES.get(str(style).upper(), str(style).upper())
+            st = _norm_style(style)
             return _fails(st, ev.get(st))
         if not ev:
             return f"STYLE_HOLDOUT_GATE: {symbol} has no engine holdout evidence"
@@ -642,7 +647,7 @@ OVERRIDE_STATS_TTL_SEC = 60.0
 
 
 def _norm_style(style: Any) -> str:
-    st = str(style or "").upper()
+    st = str(style or "").strip().upper()
     return _STYLE_ALIASES.get(st, st)
 
 
@@ -715,6 +720,10 @@ def deployment_refusal(symbol: str, style: Optional[str] = None) -> Optional[str
     """Why `symbol` (optionally in trade `style`) may not trade live, or None if it may: the evidence
     gate with its overrides (`_gate_refusal`), then the daily calibration, which can only refuse a
     cell the gate lets through (jarvis.intelligence.calibration; demo engine, once switched on)."""
+    if style:
+        style = _norm_style(style)
+        if not style:
+            return "STYLE_HOLDOUT_GATE: blank trade style"
     why = _gate_refusal(symbol, style)
     if why is None and style:
         try:

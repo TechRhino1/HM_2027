@@ -33,6 +33,10 @@ function Scanner({ inspectSym, go }: { inspectSym: string; go: (r: string) => vo
   const [sort, setSort] = useState<Sort>("priority");
   const [open, setOpen] = useState<Opportunity | null>(null);
   const rows = telemetry?.radar_opportunities || [];
+  const decisions = Object.entries(telemetry?.latest_decisions ?? {});
+  const scannerStatus = !telemetry?.is_running ? "Engine stopped"
+    : telemetry.safe_mode ? "Safe mode active"
+    : decisions.length ? "Waiting for a setup" : "Waiting for scanner decisions";
   const styles = useMemo(() => [...new Set(rows.map((r) => r.trade_style))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)), [rows]);
 
   const list = useMemo(() => {
@@ -49,7 +53,7 @@ function Scanner({ inspectSym, go }: { inspectSym: string; go: (r: string) => vo
   const shown = open || deep || null;
 
   return (
-    <Card title="Scanner" sub={`${rows.length} setups evaluated · updates with each engine scan`} flush
+    <Card title="Scanner" sub={rows.length ? `${list.length} of ${rows.length} setups shown` : "Latest engine decisions"} flush
       actions={
         <div className="row wrap" style={{ gap: 6 }}>
           {["ALL", ...styles].map((s) => (
@@ -62,7 +66,29 @@ function Scanner({ inspectSym, go }: { inspectSym: string; go: (r: string) => vo
           </select>
         </div>
       }>
-      {!telemetry ? <Loading /> : !list.length ? <Empty title="No setups match" icon="radar" /> : (
+      {!telemetry ? <Loading /> : !rows.length ? (
+        <div className="stack" style={{ padding: 18, gap: 12 }} aria-live="polite">
+          <b>{scannerStatus}</b>
+          {decisions.map(([symbol, decision]) => {
+            const reason = decision?.rejection_reasons?.[0] || decision?.waiting_reasons?.[0];
+            return (
+              <div key={symbol} className="stack" style={{ gap: 4 }}>
+                <div className="row wrap" style={{ gap: 8 }}>
+                  <b>{symbol}</b>
+                  <Badge tone="flat">{decision?.decision || "Pending"}</Badge>
+                  <span className="faint">{decision?.timestamp}</span>
+                </div>
+                <div className="muted">{reason ? String(reason).replace(/^PROFILE_SESSION_WINDOW: /, "") :
+                  telemetry.market_statuses?.[symbol]?.status_text || "No setup published yet"}</div>
+              </div>
+            );
+          })}
+        </div>
+      ) : !list.length ? (
+        <Empty title="Current filters hide all setups" icon="radar">
+          <button className="chip" onClick={() => { setStyle("ALL"); setActionable(false); }}>Show all {rows.length} setups</button>
+        </Empty>
+      ) : (
         <div className="table-wrap">
           <table className="table">
             <thead><tr><th>Symbol</th><th>Style</th><th>Signal</th><th>Grade</th><th className="r">Win prob</th><th className="r">R:R</th><th className="r">EV</th><th>Regime</th><th>Status</th></tr></thead>

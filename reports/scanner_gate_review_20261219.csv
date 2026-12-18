@@ -1,0 +1,97 @@
+symbol,style,holdout_n,holdout_R_per_trade,train_n,train_R_per_trade,verdict
+AUDUSD,SCALP,26,-0.244,80,-0.092,STYLE_HOLDOUT_GATE: AUDUSD SCALP engine holdout -0.244R over 26 trades (needs >= +0.015R over >= 25)
+AUDUSD,DAY_TRADING,80,-0.031,71,-0.131,STYLE_HOLDOUT_GATE: AUDUSD DAY_TRADING engine holdout -0.031R over 80 trades (needs >= +0.015R over >= 25)
+AUDUSD,SWING,29,0.114,20,-0.147,STYLE_TRAIN_GATE: AUDUSD SWING lost on the train window (-0.147R over 20 trades) before its holdout +0.114R
+AUDUSD,H4_SWING,15,0.186,8,-0.417,STYLE_HOLDOUT_GATE: AUDUSD H4_SWING engine holdout +0.186R over 15 trades (needs >= +0.015R over >= 25)
+BTCUSD,SCALP,758,-0.066,678,-0.059,STYLE_HOLDOUT_GATE: BTCUSD SCALP engine holdout -0.066R over 758 trades (needs >= +0.020R over >= 10)
+BTCUSD,DAY_TRADING,68,-0.04,53,0.021,STYLE_HOLDOUT_GATE: BTCUSD DAY_TRADING engine holdout -0.040R over 68 trades (needs >= +0.020R over >= 10)
+BTCUSD,SWING,7,0.22,10,0.033,STYLE_HOLDOUT_GATE: BTCUSD SWING engine holdout +0.220R over 7 trades (needs >= +0.020R over >= 10)
+BTCUSD,H4_SWING,6,0.577,9,-0.077,STYLE_HOLDOUT_GATE: BTCUSD H4_SWING engine holdout +0.577R over 6 trades (needs >= +0.020R over >= 10)
+CA60,SCALP,,,,,STYLE_HOLDOUT_GATE: CA60 SCALP has no engine holdout evidence
+CA60,DAY_TRADING,,,,,STYLE_HOLDOUT_GATE: CA60 DAY_TRADING has no engine holdout evidence
+CA60,SWING,,,,,STYLE_HOLDOUT_GATE: CA60 SWING has no engine holdout evidence
+CA60,H4_SWING,,,,,STYLE_HOLDOUT_GATE: CA60 H4_SWING has no engine holdout evidence
+CHN50,SCALP,,,,,STYLE_HOLDOUT_GATE: CHN50 SCALP has no engine holdout evidence
+CHN50,DAY_TRADING,,,,,STYLE_HOLDOUT_GATE: CHN50 DAY_TRADING has no engine holdout evidence
+CHN50,SWING,,,,,STYLE_HOLDOUT_GATE: CHN50 SWING has no engine holdout evidence
+CHN50,H4_SWING,,,,,STYLE_HOLDOUT_GATE: CHN50 H4_SWING has no engine holdout evidence
+ETHBTC,SCALP,,,,,STYLE_HOLDOUT_GATE: ETHBTC SCALP has no engine holdout evidence
+ETHBTC,DAY_TRADING,,,,,STYLE_HOLDOUT_GATE: ETHBTC DAY_TRADING has no engine holdout evidence
+ETHBTC,SWING,,,,,STYLE_HOLDOUT_GATE: ETHBTC SWING has no engine holdout evidence
+ETHBTC,H4_SWING,,,,,STYLE_HOLDOUT_GATE: ETHBTC H4_SWING has no engine holdout evidence
+ETHUSD,SCALP,164,-0.113,,,STYLE_HOLDOUT_GATE: ETHUSD SCALP engine holdout -0.113R over 164 trades (needs >= +0.020R over >= 10)
+ETHUSD,DAY_TRADING,52,-0.022,46,0.214,STYLE_HOLDOUT_GATE: ETHUSD DAY_TRADING engine holdout -0.022R over 52 trades (needs >= +0.020R over >= 10)
+ETHUSD,SWING,9,-0.227,4,-0.345,STYLE_HOLDOUT_GATE: ETHUSD SWING engine holdout -0.227R over 9 trades (needs >= +0.020R over >= 10)
+ETHUSD,H4_SWING,6,0.498,4,-0.691,STYLE_HOLDOUT_GATE: ETHUSD H4_SWING engine holdout +0.498R over 6 trades (needs >= +0.020R over >= 10)
+EURJPY,SCALP,,,,,STYLE_HOLDOUT_GATE: EURJPY SCALP has no engine holdout evidence
+EURJPY,DAY_TRADING,,,,,STYLE_HOLDOUT_GATE: EURJPY DAY_TRADING has no engine holdout evidence
+EURJPY,SWING,,,,,STYLE_HOLDOUT_GATE: EURJPY SWING has no engine holdout evidence
+EURJPY,H4_SWING,,,,,STYLE_HOLDOUT_GATE: EURJPY H4_SWING has no engine holdout evidence
+EURUSD,SCALP,155,-0.137,163,-0.003,STYLE_HOLDOUT_GATE: EURUSD SCALP engine holdout -0.137R over 155 trades (needs >= +0.015R over >= 25)
+EURUSD,DAY_TRADING,88,-0.044,62,0.091,STYLE_HOLDOUT_GATE: EURUSD DAY_TRADING engine holdout -0.044R over 88 trades (needs >= +0.015R over >= 25)
+EURUSD,SWING,36,0.022,33,-0.095,STYLE_TRAIN_GATE: EURUSD SWING lost on the train window (-0.095R over 33 trades) before its holdout +0.022R
+EURUSD,H4_SWING,18,0.053,7,-0.1,STYLE_HOLDOUT_GATE: EURUSD H4_SWING engine holdout +0.053R over 18 trades (needs >= +0.015R over >= 25)
+GBPJPY,SCALP,,,,,STYLE_HOLDOUT_GATE: GBPJPY SCALP has no engine holdout evidence
+GBPJPY,DAY_TRADING,,,,,STYLE_HOLDOUT_GATE: GBPJPY DAY_TRADING has no engine holdout evidence
+GBPJPY,SWING,,,,,STYLE_HOLDOUT_GATE: GBPJPY SWING has no engine holdout evidence
+GBPJPY,H4_SWING,,,,,STYLE_HOLDOUT_GATE: GBPJPY H4_SWING has no engine holdout evidence
+GBPUSD,SCALP,203,-0.044,254,-0.02,STYLE_HOLDOUT_GATE: GBPUSD SCALP engine holdout -0.044R over 203 trades (needs >= +0.015R over >= 25)
+GBPUSD,DAY_TRADING,79,0.081,66,-0.128,STYLE_TRAIN_GATE: GBPUSD DAY_TRADING lost on the train window (-0.128R over 66 trades) before its holdout +0.081R
+GBPUSD,SWING,35,0.043,32,-0.049,STYLE_TRAIN_GATE: GBPUSD SWING lost on the train window (-0.049R over 32 trades) before its holdout +0.043R
+GBPUSD,H4_SWING,23,-0.128,9,-0.156,STYLE_HOLDOUT_GATE: GBPUSD H4_SWING engine holdout -0.128R over 23 trades (needs >= +0.015R over >= 25)
+GER40,SCALP,24,0.056,12,0.407,STYLE_HOLDOUT_GATE: GER40 SCALP engine holdout +0.056R over 24 trades (needs >= +0.020R over >= 30)
+GER40,DAY_TRADING,17,-0.075,14,-0.342,STYLE_HOLDOUT_GATE: GER40 DAY_TRADING engine holdout -0.075R over 17 trades (needs >= +0.020R over >= 30)
+GER40,SWING,7,0.317,1,-0.237,STYLE_HOLDOUT_GATE: GER40 SWING engine holdout +0.317R over 7 trades (needs >= +0.020R over >= 30)
+GER40,H4_SWING,,,,,STYLE_HOLDOUT_GATE: GER40 H4_SWING has no engine holdout evidence
+NAS100,SCALP,144,-0.028,160,0.082,STYLE_HOLDOUT_GATE: NAS100 SCALP engine holdout -0.028R over 144 trades (needs >= +0.020R over >= 30)
+NAS100,DAY_TRADING,87,-0.054,79,0.117,STYLE_HOLDOUT_GATE: NAS100 DAY_TRADING engine holdout -0.054R over 87 trades (needs >= +0.020R over >= 30)
+NAS100,SWING,24,-0.119,22,0.059,STYLE_HOLDOUT_GATE: NAS100 SWING engine holdout -0.119R over 24 trades (needs >= +0.020R over >= 30)
+NAS100,H4_SWING,15,0.036,14,-0.014,STYLE_HOLDOUT_GATE: NAS100 H4_SWING engine holdout +0.036R over 15 trades (needs >= +0.020R over >= 30)
+NETH25,SCALP,,,,,STYLE_HOLDOUT_GATE: NETH25 SCALP has no engine holdout evidence
+NETH25,DAY_TRADING,,,,,STYLE_HOLDOUT_GATE: NETH25 DAY_TRADING has no engine holdout evidence
+NETH25,SWING,,,,,STYLE_HOLDOUT_GATE: NETH25 SWING has no engine holdout evidence
+NETH25,H4_SWING,,,,,STYLE_HOLDOUT_GATE: NETH25 H4_SWING has no engine holdout evidence
+NZDUSD,SCALP,,,,,STYLE_HOLDOUT_GATE: NZDUSD SCALP has no engine holdout evidence
+NZDUSD,DAY_TRADING,88,0.011,77,-0.157,STYLE_HOLDOUT_GATE: NZDUSD DAY_TRADING engine holdout +0.011R over 88 trades (needs >= +0.015R over >= 25)
+NZDUSD,SWING,36,0.092,35,-0.071,STYLE_TRAIN_GATE: NZDUSD SWING lost on the train window (-0.071R over 35 trades) before its holdout +0.092R
+NZDUSD,H4_SWING,31,0.188,18,-0.199,STYLE_TRAIN_GATE: NZDUSD H4_SWING lost on the train window (-0.199R over 18 trades) before its holdout +0.188R
+SOLUSD,SCALP,,,,,STYLE_HOLDOUT_GATE: SOLUSD SCALP has no engine holdout evidence
+SOLUSD,DAY_TRADING,32,0.413,46,-0.084,STYLE_TRAIN_GATE: SOLUSD DAY_TRADING lost on the train window (-0.084R over 46 trades) before its holdout +0.413R
+SOLUSD,SWING,8,0.035,10,-0.418,STYLE_HOLDOUT_GATE: SOLUSD SWING engine holdout +0.035R over 8 trades (needs >= +0.020R over >= 10)
+SOLUSD,H4_SWING,5,-0.19,2,-0.677,STYLE_HOLDOUT_GATE: SOLUSD H4_SWING engine holdout -0.190R over 5 trades (needs >= +0.020R over >= 10)
+UK100,SCALP,18,-0.266,10,-0.018,STYLE_HOLDOUT_GATE: UK100 SCALP engine holdout -0.266R over 18 trades (needs >= +0.020R over >= 30)
+UK100,DAY_TRADING,12,-0.253,11,0.121,STYLE_HOLDOUT_GATE: UK100 DAY_TRADING engine holdout -0.253R over 12 trades (needs >= +0.020R over >= 30)
+UK100,SWING,2,-0.429,1,0.404,STYLE_HOLDOUT_GATE: UK100 SWING engine holdout -0.429R over 2 trades (needs >= +0.020R over >= 30)
+UK100,H4_SWING,1,0.663,1,0.455,STYLE_HOLDOUT_GATE: UK100 H4_SWING engine holdout +0.663R over 1 trades (needs >= +0.020R over >= 30)
+US30,SCALP,114,-0.026,131,-0.098,STYLE_HOLDOUT_GATE: US30 SCALP engine holdout -0.026R over 114 trades (needs >= +0.020R over >= 30)
+US30,DAY_TRADING,72,0.026,63,0.009,PROMOTION_RULE: US30 needs an 80% lower bound > 0R (has -0.1162) or DSR >= 0.5 (has 0.0) before it may start trading
+US30,SWING,28,-0.04,30,-0.016,STYLE_HOLDOUT_GATE: US30 SWING engine holdout -0.040R over 28 trades (needs >= +0.020R over >= 30)
+US30,H4_SWING,11,-0.545,12,-0.197,STYLE_HOLDOUT_GATE: US30 H4_SWING engine holdout -0.545R over 11 trades (needs >= +0.020R over >= 30)
+US500,SCALP,,,,,STYLE_HOLDOUT_GATE: US500 SCALP has no engine holdout evidence
+US500,DAY_TRADING,,,,,STYLE_HOLDOUT_GATE: US500 DAY_TRADING has no engine holdout evidence
+US500,SWING,,,,,STYLE_HOLDOUT_GATE: US500 SWING has no engine holdout evidence
+US500,H4_SWING,,,,,STYLE_HOLDOUT_GATE: US500 H4_SWING has no engine holdout evidence
+USDCAD,SCALP,4,-0.13,23,-0.176,STYLE_HOLDOUT_GATE: USDCAD SCALP engine holdout -0.130R over 4 trades (needs >= +0.015R over >= 25)
+USDCAD,DAY_TRADING,74,0.079,65,0.067,PROMOTION_RULE: USDCAD needs an 80% lower bound > 0R (has -0.0538) or DSR >= 0.5 (has 0.0) before it may start trading
+USDCAD,SWING,34,0.165,30,0.02,PASS
+USDCAD,H4_SWING,16,0.215,14,0.334,STYLE_HOLDOUT_GATE: USDCAD H4_SWING engine holdout +0.215R over 16 trades (needs >= +0.015R over >= 25)
+USDCHF,SCALP,52,-0.093,63,-0.036,STYLE_HOLDOUT_GATE: USDCHF SCALP engine holdout -0.093R over 52 trades (needs >= +0.015R over >= 25)
+USDCHF,DAY_TRADING,79,0.102,73,-0.033,STYLE_TRAIN_GATE: USDCHF DAY_TRADING lost on the train window (-0.033R over 73 trades) before its holdout +0.102R
+USDCHF,SWING,30,-0.126,24,0.071,STYLE_HOLDOUT_GATE: USDCHF SWING engine holdout -0.126R over 30 trades (needs >= +0.015R over >= 25)
+USDCHF,H4_SWING,14,-0.01,16,-0.25,STYLE_HOLDOUT_GATE: USDCHF H4_SWING engine holdout -0.010R over 14 trades (needs >= +0.015R over >= 25)
+USDJPY,SCALP,290,-0.106,341,-0.169,STYLE_HOLDOUT_GATE: USDJPY SCALP engine holdout -0.106R over 290 trades (needs >= +0.015R over >= 25)
+USDJPY,DAY_TRADING,85,-0.03,66,-0.158,STYLE_HOLDOUT_GATE: USDJPY DAY_TRADING engine holdout -0.030R over 85 trades (needs >= +0.015R over >= 25)
+USDJPY,SWING,25,-0.121,30,-0.046,STYLE_HOLDOUT_GATE: USDJPY SWING engine holdout -0.121R over 25 trades (needs >= +0.015R over >= 25)
+USDJPY,H4_SWING,9,-0.13,8,-0.143,STYLE_HOLDOUT_GATE: USDJPY H4_SWING engine holdout -0.130R over 9 trades (needs >= +0.015R over >= 25)
+WTI,SCALP,,,,,STYLE_HOLDOUT_GATE: WTI SCALP has no engine holdout evidence
+WTI,DAY_TRADING,,,,,STYLE_HOLDOUT_GATE: WTI DAY_TRADING has no engine holdout evidence
+WTI,SWING,,,,,STYLE_HOLDOUT_GATE: WTI SWING has no engine holdout evidence
+WTI,H4_SWING,,,,,STYLE_HOLDOUT_GATE: WTI H4_SWING has no engine holdout evidence
+XAGUSD,SCALP,81,-0.065,132,0.048,STYLE_HOLDOUT_GATE: XAGUSD SCALP engine holdout -0.065R over 81 trades (needs >= +0.020R over >= 50)
+XAGUSD,DAY_TRADING,36,0.134,11,0.12,STYLE_HOLDOUT_GATE: XAGUSD DAY_TRADING engine holdout +0.134R over 36 trades (needs >= +0.020R over >= 50)
+XAGUSD,SWING,101,-0.036,113,-0.014,STYLE_HOLDOUT_GATE: XAGUSD SWING engine holdout -0.036R over 101 trades (needs >= +0.020R over >= 50)
+XAGUSD,H4_SWING,22,0.048,15,0.258,STYLE_HOLDOUT_GATE: XAGUSD H4_SWING engine holdout +0.048R over 22 trades (needs >= +0.020R over >= 50)
+XAUUSD,SCALP,257,0.007,205,-0.062,STYLE_HOLDOUT_GATE: XAUUSD SCALP engine holdout +0.007R over 257 trades (needs >= +0.020R over >= 50)
+XAUUSD,DAY_TRADING,48,-0.185,34,-0.07,STYLE_HOLDOUT_GATE: XAUUSD DAY_TRADING engine holdout -0.185R over 48 trades (needs >= +0.020R over >= 50)
+XAUUSD,SWING,74,-0.023,62,0.181,STYLE_HOLDOUT_GATE: XAUUSD SWING engine holdout -0.023R over 74 trades (needs >= +0.020R over >= 50)
+XAUUSD,H4_SWING,15,-0.623,10,0.339,STYLE_HOLDOUT_GATE: XAUUSD H4_SWING engine holdout -0.623R over 15 trades (needs >= +0.020R over >= 50)

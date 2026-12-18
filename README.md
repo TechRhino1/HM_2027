@@ -30,9 +30,18 @@ Confirm the startup log says **DEMO** and check the account in MT5. Open [the da
 | Main scanner | The [checked-in configuration](config/settings.json) allows USDCAD, uses H1 as its primary timeframe and disables practice mode. | Check scanner decisions and rejection reasons. A scan can finish without an order. |
 | Gold forward test | XAUUSD demo orders run independently of the scanner allowlist. | Look for `FT_GM12_XAUUSD` in broker comments and `FT_GM12` in logs. |
 | Bitcoin forward test | BTCUSD uses a session filter and independent demo orders. | Look for `FT_BM48_BTCUSD` and `FT_BM48`. |
+| GER40 forward test | Five-minute volume breakouts with hourly trend confirmation. | Look for `FT_GV5_GER40` in broker comments and `FT_GV5` in logs. |
 | Offline research | The research scripts replay historical bars across a wider universe. | Count simulated results separately from MT5 fills and floating P&L. |
 
 The scanner evaluates market context, multi-timeframe signals and calibrated probabilities before risk and execution checks. Forward tests use their own entry and exit rules with [shared sizing and order checks](jarvis/forward_tests/base.py). A forward-test fill does not establish that the main scanner generated a trade.
+
+In **Signals → Scanner**, an empty list shows the latest decision, timestamp and available rejection reason. If filters hide setups, use **Show all**. The [gate review](reports/scanner_gate_review_20261219.csv) records the earlier validation snapshot. The [H1 comparison](reports/h1_comparison_20261219.csv) uses a separate momentum benchmark.
+
+## GER40 volume breakout
+
+The [demo strategy](jarvis/forward_tests/gold_momentum.py) checks the first 45 seconds of each weekday M5 bar from 07:00 up to 11:00 UTC (12:30–16:30 IST). A long signal requires the previous close above the prior 12 highs and a rising close over six completed hourly intervals. Shorts reverse both conditions. Tick volume must exceed the median of the last 36 completed bars.
+
+The stop is twice the 20-bar mean true range. The target is 2R. Both the completed bar and current quote must have spreads within 20% of the stop distance. The engine checks for a demo account, fresh data, existing exposure and risk limits. It reserves a 30-minute cooldown before submission and attempts a time exit 30 minutes from the entry bar open.
 
 ## H1 momentum rules
 
@@ -59,6 +68,16 @@ The following figures are historical simulations. **1R** is the initial planned 
 | BTCUSD 48-bar session momentum ([results](reports/crypto_regimes/grid.csv)) | 145 | +18.65R | +15.11R |
 | ETHUSD 24-bar momentum with a 3 ATR stop ([results](reports/crypto_wide/grid.csv)) | 96 | +8.20R | +3.09R |
 
+### Scalping studies
+
+The [initial M5 screen](reports/scalp_screen_20261219.csv) tested 288 combinations. The [advanced M5 study](reports/scalp_advanced/grid.csv) tested 2,304 combinations across 24 symbols. It ranked variants with at least 100 training trades by average return at double spread. Qualification also required positive stressed returns in training and in a second period with at least 25 trades.
+
+[GER40](reports/scalp_advanced/selection.csv) was the only qualifier. Its 373 trades across all periods include 246 training trades and 79 selection checks. The final 48 trades from 1 November through 17 December 2026 returned **+6.74R** at modeled spreads and **+0.77R** at double spread. These bar simulations omit commissions and execution slippage.
+
+The [M15 crypto screen](reports/crypto_m15/grid.csv) tested 384 variants across BTCUSD, ETHUSD, SOLUSD and ETHBTC with a 45-minute time exit. [No variant qualified](reports/crypto_m15/selection.csv). ETHBTC lacked the minimum training sample.
+
+### Hourly study limitations
+
 Gold lost money in the middle validation period. The Bitcoin and Ether variants were chosen after comparing results and both lost money in the earlier training period. ETHUSD, SOLUSD and ETHBTC variants from the wider-stop study remain research candidates. The [crypto study](tools/research/crypto_regimes.py) separates historical comparisons from selections made using earlier periods. See the [standard](reports/crypto_regimes/selection.csv) and [wider-stop](reports/crypto_wide/selection.csv) selections. Negative training scores indicate that even the highest-ranked candidate failed the training threshold.
 
 - [Hourly selection results](reports/hourly_selection/folds.csv) include rejected candidates. Check the `qualified` column before aggregating.
@@ -67,13 +86,16 @@ Gold lost money in the middle validation period. The Bitcoin and Ether variants 
 
 ### Reproduce the published studies
 
-Run these commands from the repository root with the environment above. They require local broker history at `data/market/real/<symbol>/<symbol>_H1_365d.parquet` and a matching `.manifest.json` per symbol. The [selection script](tools/research/hourly_selection.py) uses fixed December 2025–December 2026 boundaries and rewrites CSV results under `reports/`. Check symbol coverage before comparing runs.
+Run these commands from the repository root with the environment above. They require local broker history at `data/market/real/<symbol>/<symbol>_<timeframe>_365d.parquet` and a matching `.manifest.json` per symbol. Use H1 for hourly studies, M5 for scalping and M15 for the crypto screen. The [selection script](tools/research/hourly_selection.py) uses fixed December 2025–December 2026 boundaries and rewrites CSV results under `reports/`. Check symbol coverage before comparing runs.
 
 ```powershell
 .\.venv\Scripts\python.exe -m tools.research.hourly_selection
 .\.venv\Scripts\python.exe -m tools.research.hourly_selection --crypto
 .\.venv\Scripts\python.exe -m tools.research.crypto_regimes
 .\.venv\Scripts\python.exe -m tools.research.crypto_regimes --wide
+.\.venv\Scripts\python.exe -m tools.research.scalp_screen
+.\.venv\Scripts\python.exe -m tools.research.scalp_advanced
+.\.venv\Scripts\python.exe -m tools.research.scalp_advanced --crypto-m15
 ```
 
 ## Developer reference
