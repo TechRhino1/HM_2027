@@ -3656,7 +3656,7 @@ def minutes_since_high_impact(symbol: str, now: datetime):
         return None
 
 
-def is_entry_blackout(symbol: str, now: datetime) -> bool:
+def is_entry_blackout(symbol: str, now: datetime, *, pre_send: bool = False) -> bool:
     """Institutional Mandate 4: Reject new entries inside major high-impact news windows.
 
     Only events with an EXACT published time may block an entry. A TBA row
@@ -3669,7 +3669,13 @@ def is_entry_blackout(symbol: str, now: datetime) -> bool:
 
 
         canon = _res(symbol).canonical.upper()
-        calendar = GLOBAL_NEWS_ENGINE.get_news_calendar(max_wait=0.2) or []
+        # Network I/O runs on the calendar's single refresh worker. Never spend
+        # the final order verification budget waiting for that worker.
+        calendar = GLOBAL_NEWS_ENGINE.get_news_calendar(max_wait=0.0 if pre_send else 0.2) or []
+        if pre_send and not any(e.get("source") == "live_feed" and not e.get("is_fallback")
+                                for e in calendar):
+            logger.warning("Pre-send news calendar unavailable for %s; refusing entry", symbol)
+            return True
 
         if now.tzinfo is None:
             now = now.replace(tzinfo=timezone.utc)

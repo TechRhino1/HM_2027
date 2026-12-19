@@ -2711,9 +2711,13 @@ class JarvisRequestHandler(BaseHTTPRequestHandler):
             "loop": loop,
             "monitor_age_sec": None if monitor_age is None else round(monitor_age, 1),
             "monitor_stale": monitor_stale,
+            "engine_pid": os.getpid(),
             "workers": workers,
             "ts": datetime.now(timezone.utc).isoformat(),
         }, status_code=200 if ok else 503)
+        if not loop_stalled and not monitor_stale and os.getenv("HM_SUPERVISED_DEMO") == "1":
+            from jarvis.common.demo_recovery import arm_diagnostics
+            arm_diagnostics()
 
     def _send_metrics(self, query: Dict[str, list]) -> None:
         """The scrape surface. Deliberately NOT in `public_get_endpoints`.

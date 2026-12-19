@@ -440,6 +440,8 @@ class BacktestEngine:
         skipped_min_lot = 0
         verifier_would_block: Dict[str, int] = {}
         rejection_stats = {}
+        gate_failures = {}
+        probability_aliases = {"Positive Expected Value", "Calibrated Win Prob >= 50%", "Honest Base Rate + 5%"}
 
         for i in range(effective_start, total_bars - 1):
             window_start = max(0, i - 300)
@@ -832,7 +834,16 @@ class BacktestEngine:
                     entry_ok = decision.decision == "EXECUTE" and decision.bias in ("BUY", "SELL")
 
                     if not entry_ok:
-                        failed = getattr(getattr(decision, "quality_gate", None), "failing_reasons", None)
+                        quality = getattr(decision, "quality_gate", None)
+                        failed = getattr(quality, "failing_reasons", None) or []
+                        priced = getattr(quality, "consistent", None) or {}
+                        from jarvis.config.settings import SETTINGS as gate_settings
+                        if gate_settings.gates.consistent_probability_gates and priced.get("passes") is False:
+                            label = "probability / " + str(priced.get("probability_block") or priced.get("reason"))
+                            failed = [label if x in probability_aliases else x for x in failed]
+                        # First rejection is exclusive. Count every distinct blocker separately.
+                        for item in dict.fromkeys(failed):
+                            gate_failures[item] = gate_failures.get(item, 0) + 1
                         reason = str(failed[0]).split(":")[0][:80] if failed else decision.bias
                         key = f"{decision.decision}: {reason}"
                         rejection_stats[key] = rejection_stats.get(key, 0) + 1
@@ -1025,6 +1036,7 @@ class BacktestEngine:
             "trades": trades,
             "final_balance": balance,
             "rejection_stats": rejection_stats,
+            "gate_failures": gate_failures,
             "verifier_would_block": verifier_would_block,
             "skipped_min_lot": skipped_min_lot,
             "dataset_version": ver,

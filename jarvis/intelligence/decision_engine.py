@@ -122,9 +122,25 @@ def _gate_terminal():
     return _mt5
 
 
+def _demo_estimate(mode, terminal, estimate):
+    """Allow experimental setup scores only in demo replay or a verified demo session."""
+    if getattr(mode, "value", mode) != "demo":
+        return None
+    try:
+        from jarvis.config.runtime import is_offline
+        if is_offline() and terminal is None:
+            return estimate
+        from jarvis.execution.broker_lock import locked
+        if terminal is not None and locked(terminal.account_info).trade_mode == terminal.ACCOUNT_TRADE_MODE_DEMO:
+            return estimate
+    except Exception:
+        pass
+    return None
+
+
 def consistent_gate(symbol: str, style: str, side: str, price: float, risk_dist: float, rr: float,
                     spread_px: float, slip_px: float, lots: float, margin: float,
-                    base_rate_fn=None, mt5=None) -> Dict[str, Any]:
+                    base_rate_fn=None, mt5=None, setup_probability=None) -> Dict[str, Any]:
     """Cost audit 2026-12-03: ONE probability, ONE RR and ONE cost for the win-prob, EV and honest gates.
 
     p_calibrated: the gate score is hand-authored and measured skill-less (honest_base_rates docstring), so
@@ -164,6 +180,13 @@ def consistent_gate(symbol: str, style: str, side: str, price: float, risk_dist:
         out.update(measured_probability=round(hbr.win_rate, 6),
                    binary_equivalent=bool(getattr(hbr, "binary_equivalent", False)))
         upper = tm.wilson_upper(p_cal, n_eff)
+        # The pooled rate is a prior, identical for all candidates at this width.
+        # In demo, retain the strategy estimate within both historical caps.
+        if setup_probability is not None:
+            if not 0 <= setup_probability <= 1:
+                return dict(out, passes=False, reason="invalid setup probability")
+            out.update(p_prior=p_cal, p_setup=setup_probability, setup_rr=rr)
+            p_cal = min(setup_probability, p_cal + 0.05)
         p = tm.p_used(p_cal, upper)
         sgn = 1.0 if side == "BUY" else -1.0
         sl, tp = price - sgn * risk_dist, price + sgn * rr * risk_dist
@@ -190,7 +213,8 @@ def consistent_gate(symbol: str, style: str, side: str, price: float, risk_dist:
         zero_required = tm.break_even_p(rr_money, 0.0) + margin
         out.update(zero_cost_required=round(zero_required, 5),
                    probability_shortfall=round(max(0., req-p), 5),
-                   probability_block=("base_rate" if p < zero_required else
+                   probability_block=("setup_probability" if p < zero_required and p == setup_probability else
+                                      "base_rate" if p < zero_required else
                                       "execution_cost" if not ok else None))
         out.update(p_calibrated=round(p_cal, 4), p_upper=round(upper, 4), p_used=round(p, 4),
                    n=int(hbr.n), n_eff=round(n_eff, 1), width=width, proxy=bool(hbr.proxy),
@@ -1068,7 +1092,8 @@ class DecisionEngine:
                 context.symbol, trade_style, tentative_bias, float(getattr(context, "current_price", 0.0) or 0.0),
                 float(risk_dist), _live_rr_for_ev(context.symbol, rr_ratio), float(spread) * spec.pip_size,
                 0.02 * float(getattr(context.volatility, "atr", 0.0) or 0.0), _lots,
-                _margin, mt5=_mt5)
+                _margin, mt5=_mt5, setup_probability=None if _pm is not None else _demo_estimate(
+                    getattr(self, "execution_mode", None), _mt5, final_win_p))
             if bool(getattr(_S.gates, "consistent_probability_gates", False)):
                 _demo_ov = False
                 if not consistent.get("passes"):
@@ -2038,7 +2063,7 @@ class DecisionEngine:
             sl_price, tp1_price, tp3_price, tp_price, tp2_price
         )
         # With the consistent gates on, a setup that passed carries the gate's own probability and EV
-        # downstream (arbiter, confidence floors, risk engine): one number, not the skill-less model's.
+        # downstream to the arbiter, confidence floors and risk engine.
         from jarvis.config.settings import consistent_passed
         _cg = getattr(quality_gate, "consistent", None) or {}
         if consistent_passed(quality_gate):
@@ -3142,12 +3167,19 @@ class DecisionEngine:
             # target width or stop cost after the first probability check.
             spec = resolve_symbol(context.symbol)
             lots = max(0.01, _risk_dollars / (max(risk_dist, 1e-9) * spec.contract_size))
+            terminal = _gate_terminal()
+            target = _live_rr_for_ev(context.symbol, tp_dist / max(risk_dist, 1e-9))
+            estimate = priced_gate.get("p_setup")
+            if estimate is not None:
+                # A wider target cannot manufacture additional gross expectancy.
+                estimate *= min(1.0, (1 + priced_gate["setup_rr"]) / (1 + max(target, 0)))
             final = consistent_gate(
                 context.symbol, style, tentative_bias, entry_price, risk_dist,
-                _live_rr_for_ev(context.symbol, tp_dist / max(risk_dist, 1e-9)),
+                target,
                 float(context.volatility.current_spread_pips) * spec.pip_size,
                 0.02 * float(context.volatility.atr), lots, priced_gate["margin"],
-                mt5=_gate_terminal())
+                mt5=terminal, setup_probability=_demo_estimate(
+                    getattr(self, "execution_mode", None), terminal, estimate))
             priced_gate.clear()
             priced_gate.update(final, repriced=True)
             ev = float(final.get("ev_r", 0.0))

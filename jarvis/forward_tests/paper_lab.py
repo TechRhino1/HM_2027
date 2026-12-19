@@ -386,14 +386,15 @@ ST204 = "usdjpy_st20_4"   # ROUND4 prereg addendum 2: USDJPY H1 SuperTrend(20, 4
 def build(orchestrator) -> list:
     from jarvis.forward_tests.usdjpy_carry import USDJPYCarryForwardTest
     from jarvis.forward_tests.gold_breakout_paper import GoldBreakoutPaper
-    return [GoldBreakoutPaper(orchestrator, STATE_DIR), PaperLab(orchestrator), NoiseBandPaper(orchestrator), CryptoTrendPaper(orchestrator),
+    from jarvis.forward_tests.btc_failed_break_paper import BitcoinFailedBreakPaper
+    return [BitcoinFailedBreakPaper(orchestrator, STATE_DIR), GoldBreakoutPaper(orchestrator, STATE_DIR), PaperLab(orchestrator), NoiseBandPaper(orchestrator), CryptoTrendPaper(orchestrator),
             USDJPYCarryForwardTest(orchestrator, period=20, mult=4.0, name=f"lab_{ST204}", real=False)]
 
 
 def scoreboard(state_dir: str = STATE_DIR) -> List[Dict[str, Any]]:
     """Per rule: closed paper trades, summed and mean net %, t-stat (None below 2 trades)."""
     out = []
-    for rule in [*RULES, Rule("gold_h1_breakout_20", "XAUUSD", "", NY, WEEK, "", NY, None, ""), Rule(CT_RULE, "BTCUSD+ETHUSD", "", NY, ALL, "", NY, None, ""), Rule(NB_RULE, NB_SYMBOL, "", NY, WEEK, "", NY, None, ""),
+    for rule in [*RULES, Rule("btc_failed_break_12h", "BTCUSD", "", NY, ALL, "", NY, None, ""), Rule("gold_h1_breakout_20", "XAUUSD", "", NY, WEEK, "", NY, None, ""), Rule(CT_RULE, "BTCUSD+ETHUSD", "", NY, ALL, "", NY, None, ""), Rule(NB_RULE, NB_SYMBOL, "", NY, WEEK, "", NY, None, ""),
                  Rule(ST204, "USDJPY#", "BUY", NY, WEEK, "", NY, None, "")]:
         xs: List[float] = []
         try:

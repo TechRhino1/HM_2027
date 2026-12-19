@@ -685,6 +685,20 @@ class MT5Client:
                 moved += 1
         return moved
 
+    def _broker_send(self, request):
+        if os.getenv("HM_SUPERVISED_DEMO") == "1":
+            from jarvis.common.demo_recovery import matches
+            if self.mode != "demo" or not matches(mt5):
+                raise RuntimeError("Refusing MT5 request outside the verified demo account")
+        return mt5.order_send(request)
+
+    def _reserve_demo_entry(self, request):
+        if os.getenv("HM_SUPERVISED_DEMO") != "1":
+            return True
+        from jarvis.common.demo_recovery import reserve_entry
+        from jarvis.config.settings import SETTINGS
+        return self.mode == "demo" and reserve_entry(mt5, request, SETTINGS.verifier.conflict_window_s)
+
     def send_market_order(
         self,
         symbol: str,
@@ -849,6 +863,9 @@ class MT5Client:
                     "type_filling": getattr(mt5, "ORDER_FILLING_IOC", 1)
                 }
 
+                if not self._reserve_demo_entry(request):
+                    return {"status": "BLOCKED", "reason": "Unverified demo or recent pre-restart entry"}
+
                 # Direct fast execution with instant filling fallback & requote retry loop.
                 # Only a requote / price-changed / price-off is safe to re-send:
                 # every other code is final. Re-sending on 10010 (partial fill),
@@ -862,13 +879,13 @@ class MT5Client:
                 for attempt in range(max_retries):
                     if cancelled.is_set():
                         return {"status": "UNKNOWN", "reason": "Timeout cancelled before send"}
-                    result = mt5.order_send(request)
+                    result = self._broker_send(request)
                     if result is not None and result.retcode == _filling_rc:
                         request["type_filling"] = getattr(mt5, "ORDER_FILLING_FOK", 0)
-                        result = mt5.order_send(request)
+                        result = self._broker_send(request)
                         if result is not None and result.retcode == _filling_rc:
                             request["type_filling"] = getattr(mt5, "ORDER_FILLING_RETURN", 2)
-                            result = mt5.order_send(request)
+                            result = self._broker_send(request)
                     if result is None or result.retcode not in _reprice_codes or attempt >= max_retries - 1:
                         break
                     try:
@@ -1137,20 +1154,23 @@ class MT5Client:
                         request["type_time"] = getattr(mt5, "ORDER_TIME_SPECIFIED", 2)
                         request["expiration"] = int(broker_now + expiration_sec)
 
-                result = mt5.order_send(request)
+                if not self._reserve_demo_entry(request):
+                    return {"status": "BLOCKED", "reason": "Unverified demo or recent pre-restart entry"}
+
+                result = self._broker_send(request)
                 if result and result.retcode == 10022 and expiration_sec > 0:
                     # Broker rejected ORDER_TIME_SPECIFIED (e.g. order_gtc_mode == 0). Fall back cleanly to GTC.
                     logger.warning(f"Broker rejected ORDER_TIME_SPECIFIED for {resolved} (retcode 10022); falling back to GTC.")
                     request["type_time"] = getattr(mt5, "ORDER_TIME_GTC", 0)
                     request.pop("expiration", None)
-                    result = mt5.order_send(request)
+                    result = self._broker_send(request)
 
                 if result and result.retcode == 10030:
                     request["type_filling"] = getattr(mt5, "ORDER_FILLING_FOK", 0)
-                    result = mt5.order_send(request)
+                    result = self._broker_send(request)
                     if result and result.retcode == 10030:
                         request["type_filling"] = getattr(mt5, "ORDER_FILLING_RETURN", 2)
-                        result = mt5.order_send(request)
+                        result = self._broker_send(request)
 
                 if result is None or result.retcode not in [getattr(mt5, "TRADE_RETCODE_DONE", 10009), getattr(mt5, "TRADE_RETCODE_PLACED", 10008)]:
                     err_msg = result.comment if result else str(mt5.last_error())
@@ -1289,7 +1309,7 @@ class MT5Client:
             with self._lock:
                 if cancelled.is_set():
                     return {"status": "UNKNOWN", "reason": "Timeout cancelled before send"}
-                result = mt5.order_send(request)
+                result = self._broker_send(request)
             if result and result.retcode in [getattr(mt5, "TRADE_RETCODE_DONE", 10009), getattr(mt5, "TRADE_RETCODE_PLACED", 10008)]:
                 logger.info(f"⚡ PENDING ORDER CANCELLED: Ticket={ticket}")
                 return {"status": "CANCELLED", "ticket": ticket}
@@ -1388,13 +1408,13 @@ class MT5Client:
                 if orig_type_time == getattr(mt5, "ORDER_TIME_SPECIFIED", 2) and orig_exp > 0:
                     request["expiration"] = orig_exp
 
-                result = mt5.order_send(request)
+                result = self._broker_send(request)
                 # 10030 = unsupported filling. Never retry 10031 (CONNECTION) to avoid duplicate modifications.
                 for fallback in ("ORDER_FILLING_FOK", "ORDER_FILLING_RETURN"):
                     if not (result and result.retcode == 10030):
                         break
                     request["type_filling"] = getattr(mt5, fallback, 0)
-                    result = mt5.order_send(request)
+                    result = self._broker_send(request)
 
                 done = getattr(mt5, "TRADE_RETCODE_DONE", 10009)
                 placed = getattr(mt5, "TRADE_RETCODE_PLACED", 10008)
@@ -1498,12 +1518,12 @@ class MT5Client:
                     "type_filling": getattr(mt5, "ORDER_FILLING_IOC", 1)
                 }
 
-                result = mt5.order_send(request)
+                result = self._broker_send(request)
                 # Fallback to FOK and RETURN only on 10030 (INVALID_FILL), never 10031 (CONNECTION)
                 for filling in (getattr(mt5, "ORDER_FILLING_FOK", 0), getattr(mt5, "ORDER_FILLING_RETURN", 2)):
                     if result and result.retcode == 10030:
                         request["type_filling"] = filling
-                        result = mt5.order_send(request)
+                        result = self._broker_send(request)
                     else:
                         break
 
@@ -1521,7 +1541,7 @@ class MT5Client:
                     fresh_tick = mt5.symbol_info_tick(symbol)
                     if fresh_tick:
                         request["price"] = round(fresh_tick.bid if is_buy else fresh_tick.ask, sym_info.digits)
-                    result = mt5.order_send(request)
+                    result = self._broker_send(request)
 
                 _partial_rc = getattr(mt5, "TRADE_RETCODE_DONE_PARTIAL", 10010)
                 if result is None or result.retcode not in (getattr(mt5, "TRADE_RETCODE_DONE", 10009), _partial_rc):
@@ -1620,7 +1640,7 @@ class MT5Client:
                     "comment": "JARVIS_SLTP_MODIFY"
                 }
 
-                result = mt5.order_send(request)
+                result = self._broker_send(request)
                 if result is None or result.retcode not in [getattr(mt5, "TRADE_RETCODE_DONE", 10009), getattr(mt5, "TRADE_RETCODE_PLACED", 10008)]:
                     err_msg = result.comment if result else str(mt5.last_error())
                     logger.error(f"MT5 SL/TP Modify Failed for #{ticket}: {err_msg}")

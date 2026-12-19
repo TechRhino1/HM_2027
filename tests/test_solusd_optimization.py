@@ -108,6 +108,11 @@ def test_solusd_h4_trend_step_respects_demo_mode_halted_and_rollover_exempt(monk
 
     bull_seq = [100.0 - 0.8 * i for i in range(55)] + [56.0 + 3.0 * i for i in range(14)]
     df_bull = _make_df(bull_seq, atr_spread=1.2)
+    df_bull["time"] = pd.date_range("2026-01-01 02:00", periods=len(df_bull), freq="4h")
+    df_bull.attrs["data_source"] = "LIVE_MT5"
+    closed = df_bull.time.iloc[-1].tz_localize("UTC") + pd.Timedelta(hours=4)
+    now = [closed + pd.Timedelta(seconds=30)]
+    monkeypatch.setattr("jarvis.forward_tests.solusd_h4_trend._now", lambda: now[0])
 
     orch = SimpleNamespace(
         mode="demo",
@@ -143,12 +148,31 @@ def test_solusd_h4_trend_step_respects_demo_mode_halted_and_rollover_exempt(monk
     sl_d = ref - stop
     assert sl_d <= ref * SL_CAP_PCT + 0.35
     assert abs((tp - ref) / sl_d - TP_RR) < 0.02
+    sent.clear()
+    ft.step()
+    assert not sent
+    now[0] = closed + pd.Timedelta(hours=2)
+    SOLUSDTrendH4ForwardTest(orch).step()
+    assert not sent
+    now[0] = closed + pd.Timedelta(seconds=30)
+    orch.mt5_client.last_positions_ok = False
+    SOLUSDTrendH4ForwardTest(orch).step()
+    assert not sent
+    orch.mt5_client.last_positions_ok = True
+    with monkeypatch.context() as checks:
+        checks.setattr(orch.mt5_client, "get_tick", lambda sym: None)
+        SOLUSDTrendH4ForwardTest(orch).step()
+        assert not sent
+    with monkeypatch.context() as checks:
+        checks.setattr(orch.mt5_client, "get_open_positions",
+                       lambda: [SimpleNamespace(symbol="SOLUSD#", comment="other")])
+        SOLUSDTrendH4ForwardTest(orch).step()
+        assert not sent
 
     # Non-demo mode must not trade
     sent.clear()
     orch.mode = "live"
-    ft._last_bar = None
-    ft.step()
+    SOLUSDTrendH4ForwardTest(orch).step()
     assert sent == []
 
     # Rollover flatten in PositionMonitor leaves FT_SOL_H4 untouched

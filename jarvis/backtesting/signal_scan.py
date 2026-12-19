@@ -289,7 +289,7 @@ class SignalScanner:
         return float(raw) * pt / pip
 
     # ── main entry point ───────────────────────────────────────────────────
-    def scan(self, df_h1: pd.DataFrame, symbol: str) -> ScanResult:
+    def scan(self, df_h1: pd.DataFrame, symbol: str, *, sample_indices=None) -> ScanResult:
         """Run the production pipeline over ``df_h1`` and record candidates.
 
         Wraps the pass in :func:`jarvis.config.runtime.offline_mode` so the
@@ -298,11 +298,11 @@ class SignalScanner:
         from jarvis.config.runtime import offline_mode
 
         if not self.offline:
-            return self._scan_impl(df_h1, symbol)
+            return self._scan_impl(df_h1, symbol, sample_indices)
         with offline_mode():
-            return self._scan_impl(df_h1, symbol)
+            return self._scan_impl(df_h1, symbol, sample_indices)
 
-    def _scan_impl(self, df_h1: pd.DataFrame, symbol: str) -> ScanResult:
+    def _scan_impl(self, df_h1: pd.DataFrame, symbol: str, sample_indices=None) -> ScanResult:
         """The actual pass. See :meth:`scan` for the public contract."""
         if df_h1 is None or len(df_h1) < self.min_history + 5:
             return ScanResult(symbol, pd.DataFrame(columns=CANDIDATE_COLUMNS),
@@ -328,6 +328,8 @@ class SignalScanner:
         scanned = 0
 
         for i in range(start, total - 1):
+            if sample_indices is not None and i not in sample_indices:
+                continue
             scanned += 1
             history = df.iloc[max(0, i - 300): i]
             current = df.iloc[i]

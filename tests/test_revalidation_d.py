@@ -195,6 +195,21 @@ def test_an_edit_before_the_first_reload_still_applies(tmp_path, monkeypatch):
 
 
 # ── the weekly runner ────────────────────────────────────────────────────────
+def test_probability_refresh_invalidates_cached_cells(tmp_path, monkeypatch):
+    import datetime as dt
+    import tools.revalidate as rv
+    from jarvis.intelligence import honest_base_rates
+    report = tmp_path / "rates.json"
+    monkeypatch.setattr(honest_base_rates, "DEFAULT_REPORT_PATH", str(report))
+    win = rv.windows(dt.date(2026, 12, 18))
+    def key():
+        return rv.fingerprint(["CA60"], {}, win, data_dir=str(tmp_path))["all"]
+    report.write_text("{}")
+    old = key()
+    report.write_text('{"styles":{"SCALP(M5)":{"CA60":{}}}}')
+    assert key() != old
+
+
 def test_fingerprint_changes_with_the_bars(tmp_path):
     import tools.revalidate as rv
     d = tmp_path / "XAUUSD"

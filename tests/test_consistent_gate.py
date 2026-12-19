@@ -30,6 +30,30 @@ def test_same_p_rr_and_cost_feed_both_gates():
     assert g["passes"] and g["ev_r"] > 0
 
 
+def test_candidate_estimate_is_capped_and_net_of_cost():
+    def price(p, spread=0.1):
+        return consistent_gate("XAUUSD", "SWING", "BUY", 4200, 10, 2, spread, 0, 0.01,
+                               0.03, base_rate_fn=_rate(0.3363), mt5=Gold(), setup_probability=p)
+    assert not price(None)["passes"]
+    assert price(.33)["probability_block"] == "setup_probability"
+    assert price(.38)["passes"]
+    assert price(.38, 1)["probability_block"] == "execution_cost"
+    assert price(.99)["p_used"] <= min(.3863, price(.99)["p_upper"])
+    assert not price(float("nan"))["passes"]
+
+
+def test_demo_estimate_requires_verified_account(monkeypatch):
+    from types import SimpleNamespace
+    from jarvis.intelligence.decision_engine import _demo_estimate
+    monkeypatch.setattr("jarvis.config.runtime.is_offline", lambda: False)
+    terminal = SimpleNamespace(ACCOUNT_TRADE_MODE_DEMO=0, account_info=lambda: SimpleNamespace(trade_mode=0))
+    assert _demo_estimate("demo", terminal, .4) == .4
+    assert _demo_estimate("live", terminal, .4) is None
+    assert _demo_estimate("demo", None, .4) is None
+    terminal.account_info = lambda: SimpleNamespace(trade_mode=2)
+    assert _demo_estimate("demo", terminal, .4) is None
+
+
 def test_base_rate_below_break_even_says_why():
     g = _gate(0.377)                       # the live log's honest wr at 1.5R
     assert not g["passes"]

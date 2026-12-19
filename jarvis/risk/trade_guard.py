@@ -3,6 +3,7 @@ HM Algo 2.0 — Autonomous Trade Quality Guard.
 Executes hard independent pre-flight checks before approving any trade for execution.
 """
 import logging
+import os
 import math
 from typing import Dict, List, Any, Optional
 from datetime import datetime, timezone
@@ -367,7 +368,10 @@ def _r_news(c, cfg):
     if not c.check_news:
         return True, _SIGNAL, None, None, "news check disabled for this caller"
     from jarvis.market.news import is_entry_blackout
-    hit = is_entry_blackout(c.decision.symbol, c.now)
+    if os.getenv("HM_SUPERVISED_DEMO") == "1":
+        hit = is_entry_blackout(c.decision.symbol, c.now, pre_send=True)
+    else:
+        hit = is_entry_blackout(c.decision.symbol, c.now)
     return not hit, _SIGNAL, None, None, "high-impact news window" if hit else "no news window"
 
 

@@ -34,6 +34,26 @@ HUNG_EXIT = 75  # non-zero: the supervisor restarts with backoff
 logger = logging.getLogger("HM_SUPERVISOR")
 
 
+def explicit_demo(argv):
+    modes = [str(arg).lower() for arg in argv if str(arg).lower() in
+             {"live", "real", "paper", "sim", "test", "backtest", "demo", "broker_demo"}]
+    return bool(modes and modes[-1] in ("demo", "broker_demo"))
+
+
+def demo_identity():
+    # Never import MT5 in the supervisor. Native initialization can block the GIL.
+    try:
+        result = subprocess.run(
+            [sys.executable, "-B", "-m", "jarvis.common.demo_recovery"],
+            cwd=REPO_ROOT, capture_output=True, timeout=35, check=True, text=True)
+        ident = result.stdout.strip()
+        if len(ident) == 64 and all(c in "0123456789abcdef" for c in ident):
+            return ident
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
 def health_url(argv) -> str:
     port = os.environ.get("JARVIS_PORT", os.environ.get("PORT", "8501"))
     for arg in argv:
@@ -48,7 +68,8 @@ def fetch_health(url: str):
     """The /health JSON (a 503 still carries one), or None when the engine does not answer."""
     try:
         with urllib_request.urlopen(url, timeout=10) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+            body = json.loads(resp.read().decode("utf-8"))
+            return body if isinstance(body, dict) and body else None
     except urllib_error.HTTPError as exc:
         try:
             body = json.loads(exc.read().decode("utf-8"))
@@ -66,7 +87,8 @@ def hang_verdict(body, state: dict, now: float):
         return (f"health endpoint unreachable for {now - state['unreachable']:.0f}s"
                 if now - state["unreachable"] >= UNREACHABLE_S else None)
     state.pop("unreachable", None)
-    stalled = ((body.get("loop") or {}).get("status") == "CRITICAL") or bool(body.get("monitor_stale"))
+    loop = body.get("loop")
+    stalled = (isinstance(loop, dict) and loop.get("status") == "CRITICAL") or bool(body.get("monitor_stale"))
     if not stalled:
         state.pop("stalled", None)
         return None
@@ -80,23 +102,28 @@ def run_with_probe(cmd, cwd, url, fetch=fetch_health, sleep=time.sleep, clock=ti
     started, state = clock(), {}
     while proc.poll() is None:
         sleep(PROBE_EVERY_S)
+        if proc.poll() is not None:
+            break
+        try:
+            body = fetch(url)
+        except Exception:
+            logger.exception("Health probe failed")
+            body = None
         if clock() - started < STARTUP_GRACE_S:
             continue
-        why = hang_verdict(fetch(url), state, clock())
+        if explicit_demo(cmd) and (not isinstance(body, dict) or body.get("engine_pid") != proc.pid):
+            body = None
+        why = hang_verdict(body, state, clock())
         if why:
+            if proc.poll() is not None:
+                break
             logger.error("HM engine hung (%s); terminating it for a restart", why)
             proc.terminate()
             try:
                 proc.wait(timeout=30)
-            except Exception:
-                if sys.platform == "win32" and getattr(proc, "pid", None):
-                    subprocess.run(
-                        ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
-                        check=False,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                    )
+            except subprocess.TimeoutExpired:
                 proc.kill()
+                proc.wait()
             return SimpleNamespace(returncode=HUNG_EXIT)
     return SimpleNamespace(returncode=proc.returncode)
 
@@ -105,8 +132,27 @@ def supervise(argv, run=None, sleep=time.sleep, clock=time.monotonic) -> int:
     load_env()
     url = health_url(argv)
     if run is None:
+        demo = explicit_demo(argv)
+        if demo:
+            from jarvis.common.single_instance import acquire_engine_lock
+            acquire_engine_lock("demo_supervisor")
+        pinned = None
         def run(cmd, cwd):
-            return run_with_probe(cmd, cwd, url)
+            nonlocal pinned
+            env = dict(os.environ, HM_SUPERVISOR_PID=str(os.getpid()))
+            if demo:
+                current = demo_identity()
+                if not current or (pinned and current != pinned):
+                    logger.error("Verified demo account unavailable or changed. No engine started.")
+                    return SimpleNamespace(returncode=76)
+                pinned = current
+                env.update(HM_SUPERVISED_DEMO="1", HM_DEMO_IDENTITY=pinned,
+                           JARVIS_CONFIRM_LIVE="0", JARVIS_ENABLE_TUNNEL="0", PYTHONUNBUFFERED="1")
+            def launch(args, cwd):
+                child = subprocess.Popen(args, cwd=cwd, env=env)
+                logger.info("Supervising engine PID %s at %s", child.pid, url)
+                return child
+            return run_with_probe(cmd, cwd, url, popen=launch)
     n = 0
     while True:
         started = clock()
@@ -117,15 +163,19 @@ def supervise(argv, run=None, sleep=time.sleep, clock=time.monotonic) -> int:
         if clock() - started > LONG_RUN_S:
             n = 0
         delay = min(300, 5 * 2 ** n)
-        n += 1
+        n = min(n + 1, 6)
         logger.warning("HM engine exited with code %s; restarting in %ss", code, delay)
         sleep(delay)
 
 
-if __name__ == "__main__":
+def main(argv):
     logging.basicConfig(level=logging.INFO, format="[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s")
     # Ctrl-C reaches both processes on a shared console; without this, subprocess.run
     # kills the engine 0.25s later, mid-shutdown. The engine exits 0, which stops us.
     import signal
     signal.signal(signal.SIGINT, signal.SIG_IGN)
-    sys.exit(supervise(sys.argv[1:]))
+    return supervise(argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

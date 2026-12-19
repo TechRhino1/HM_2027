@@ -31,6 +31,12 @@ SL_CAP_PCT = 0.06
 TP_RR = 4.5
 MIN_ADX = 20.0
 ENABLED_MODES = ("demo",)
+ENTRY_WINDOW = pd.Timedelta(minutes=3)
+PERIOD = pd.Timedelta(hours=4)
+
+
+def _now():
+    return pd.Timestamp.now(tz="UTC")
 
 
 def evaluate(df: pd.DataFrame) -> Dict[str, Any]:
@@ -75,12 +81,20 @@ class SOLUSDTrendH4ForwardTest:
     def __init__(self, orchestrator):
         self.orch = orchestrator
         self._last_bar = None
+        self._next_check = None
 
     _halted = _LeadBase._halted
 
     def _has_open(self) -> bool:
-        for p in self.orch.mt5_client.get_open_positions() or []:
-            if str(getattr(p, "comment", "") or "").startswith(TAG):
+        client = self.orch.mt5_client
+        positions = client.get_open_positions()
+        if positions is None or not getattr(client, "last_positions_ok", True):
+            logger.warning("%s position snapshot unavailable; skipping entry", TAG)
+            return True
+        from jarvis.data.symbol_registry import resolve
+        for p in positions:
+            if (str(getattr(p, "comment", "") or "").startswith(TAG)
+                    or resolve(p.symbol).canonical == SYMBOL):
                 return True
         return False
 
@@ -91,15 +105,29 @@ class SOLUSDTrendH4ForwardTest:
             from jarvis.forward_tests.base import forward_test_enabled
             if not getattr(SETTINGS.forward_tests, "sol_h4_trend", False):
                 return
-            if not forward_test_enabled(self.orch):
+            if self.orch.mode != "demo" or not forward_test_enabled(self.orch):
+                return
+            if self._next_check is not None and _now() < self._next_check:
                 return
             df = self.orch.data_feed.fetch_rates(SYMBOL, timeframe="H4", num_bars=250, include_current_bar=False)
-            if df is None or len(df) < 60 or "SYNTHETIC" in str(getattr(df, "attrs", {}).get("data_source", "")).upper():
+            if df is None or len(df) < 60 or df.attrs.get("data_source") != "LIVE_MT5":
                 return
-            bar = df["time"].iloc[-1] if "time" in df.columns else df.index[-1]
+            times = pd.DatetimeIndex(pd.to_datetime(df["time"], utc=True))
+            if times.hasnans or not times.is_monotonic_increasing or not times.is_unique:
+                return
+            bar = times[-1]
+            closed = bar + PERIOD
+            now = _now()
+            if now < closed:
+                return
+            # Use the broker's bar boundary, which can differ from UTC H4.
+            self._next_check = min(closed + PERIOD, now + pd.Timedelta(minutes=30))
             if bar == self._last_bar:
                 return
             self._last_bar = bar
+            if now - closed >= ENTRY_WINDOW:
+                logger.info("%s skipped late H4 signal check, bar closed %s", TAG, closed)
+                return
             sig = evaluate(df)
             if sig["entry"] == 0 or self._has_open() or self._halted():
                 return
@@ -118,15 +146,17 @@ class SOLUSDTrendH4ForwardTest:
         spec = client.get_symbol_trading_spec(SYMBOL) or {}
         reg = resolve(SYMBOL)
         tick = client.get_tick(SYMBOL) if hasattr(client, "get_tick") else None
-        spread_dist = 0.0
-        if isinstance(tick, dict) and tick.get("ask", 0) > tick.get("bid", 0) > 0:
-            spread_dist = float(tick["ask"]) - float(tick["bid"])
+        if not isinstance(tick, dict) or not tick.get("ask", 0) > tick.get("bid", 0) > 0:
+            return
+        if not np.isfinite([tick["ask"], tick["bid"], atr]).all() or atr <= 0:
+            return
+        spread_dist = float(tick["ask"]) - float(tick["bid"])
         max_spread_dist = float(reg.max_spread_pips) * float(reg.pip_size)
         if spread_dist > max_spread_dist > 0:
             logger.info("%s entry skipped: live spread %.2f > max %.2f", TAG, spread_dist, max_spread_dist)
             return
 
-        ref = float(tick["ask"] if side == 1 else tick["bid"]) if (isinstance(tick, dict) and tick.get("ask", 0) > 0 and tick.get("bid", 0) > 0) else close
+        ref = float(tick["ask"] if side == 1 else tick["bid"])
         sl_dist = min(STOP_ATR * atr, ref * SL_CAP_PCT) + spread_dist
         digits = int(getattr(reg, "digits", 2) or 2)
         stop = round(ref - sl_dist if side == 1 else ref + sl_dist, digits)
@@ -141,11 +171,13 @@ class SOLUSDTrendH4ForwardTest:
             target_rr=TP_RR,
             trade_style=STYLE,
         )
-        if lots <= 0:
+        if not np.isfinite(lots) or lots <= 0:
             logger.info("%s entry skipped: minimum lot exceeds risk policy.", TAG)
             return
 
         order = "BUY" if side == 1 else "SELL"
+        if self._last_bar is None or not pd.Timedelta(0) <= _now() - (self._last_bar + PERIOD) < ENTRY_WINDOW:
+            return
         res = gated_forward_entry(
             self.orch, SYMBOL, order, lots, stop, tp, ref,
             comment=TAG, style=STYLE, strategy=STRATEGY,

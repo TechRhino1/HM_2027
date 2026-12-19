@@ -21,6 +21,17 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
+# Route direct demo launches through the same independent parent as the batch
+# launcher. Do this before importing the engine or any native broker libraries.
+if __name__ == "__main__" and not os.getenv("HM_SUPERVISOR_PID"):
+    from tools.hm_supervisor import explicit_demo, main as supervisor_main
+    if explicit_demo(sys.argv[1:]):
+        sys.exit(supervisor_main(sys.argv[1:]))
+
+if __name__ == "__main__" and os.getenv("HM_SUPERVISED_DEMO") == "1":
+    from jarvis.common.demo_recovery import arm_diagnostics
+    arm_diagnostics()
+
 from jarvis.common.envfile import load_env
 load_env()  # .env before any module reads the environment
 from jarvis.application.orchestrator import JarvisOrchestrator
@@ -354,10 +365,16 @@ def hm_start(mode: str = "live", port: int = 8501, host: str = "127.0.0.1", trad
     from jarvis.common.single_instance import acquire_engine_lock, install_shutdown_signals
     acquire_engine_lock(mode)
     install_shutdown_signals()
+    if os.getenv("HM_SUPERVISED_DEMO") == "1":
+        from jarvis.common.demo_recovery import verify_terminal
+        if mode != "demo" or not verify_terminal():
+            raise SystemExit("Demo account unavailable or changed. Trading remains disabled.")
 
     # 2. Start Autonomous Orchestrator (defaults to LIVE mode; allows paper for testing)
     orchestrator = JarvisOrchestrator(mode=mode, trade_style=trade_style)
     actual_mode = orchestrator.mode.upper()
+    if os.getenv("HM_SUPERVISED_DEMO") == "1" and actual_mode != "DEMO":
+        raise SystemExit("Supervised demo refused a mode change")
 
     print("=" * 95, flush=True)
     print("                 HM-AI-V6 (HM Algo 6.0) — INSTITUTIONAL QUANTITATIVE TRADING PLATFORM", flush=True)
@@ -402,6 +419,16 @@ def hm_start(mode: str = "live", port: int = 8501, host: str = "127.0.0.1", trad
     except Exception as exc:
         logger.warning("Terminal bring-up failed: %s", exc)
 
+    if os.environ.get("HM_SUPERVISED_DEMO") == "1":
+        def warm_calendar():
+            from jarvis.market.news import GLOBAL_NEWS_ENGINE
+            while True:
+                try:
+                    GLOBAL_NEWS_ENGINE.get_news_calendar(max_wait=0)
+                except Exception:
+                    logger.warning("Calendar warmup unavailable", exc_info=True)
+                time.sleep(45)
+        threading.Thread(target=warm_calendar, daemon=True, name="hm_calendar_warmup").start()
     orch_thread = threading.Thread(target=orchestrator.start, daemon=True, name="hm_orchestrator")
     orch_thread.start()
     logger.info(f"Autonomous Multi-Asset Trading Engine active ({actual_mode} mode, style {trade_style.upper()}).")

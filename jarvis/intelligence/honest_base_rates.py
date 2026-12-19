@@ -272,7 +272,7 @@ def get_base_rate(
             return HonestBaseRate(
                 symbol=canon,
                 style=skey,
-                window_days=int(data.get("window_days", 0)),
+                window_days=int(block.get("window_days", data.get("window_days", 0))),
                 n=int(m["n"]),
                 win_rate=float(m.get("win_rate_equiv", m.get("win_rate", 0.0))),  # binary-equivalent when present
                 profit_factor=float(m.get("profit_factor", 0.0)),

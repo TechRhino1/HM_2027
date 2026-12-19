@@ -84,11 +84,14 @@ def fingerprint(symbols: List[str], policy: Dict[str, object], win: Dict[str, dt
     for name in ("settings.json", "winrate_profiles.json"):
         p = os.path.join(REPO, "config", name)
         cfg.update(f"{name}:{_sha_file(p) if os.path.exists(p) else '-'}".encode())
+    # The probability gate reads this report even when the market bars are unchanged.
+    from jarvis.intelligence.honest_base_rates import DEFAULT_REPORT_PATH
+    rates = _sha_file(DEFAULT_REPORT_PATH) if os.path.isfile(DEFAULT_REPORT_PATH) else "missing"
     local = _git("diff", "HEAD", "--", "jarvis", "tools", "config")
     parts = {"commit": _git("rev-parse", "HEAD").strip() + ("+" + hashlib.sha256(local.encode()).hexdigest()[:8] if local else ""),
              "data": data.hexdigest()[:16], "config": cfg.hexdigest()[:16],
              "policy": json.dumps(policy, sort_keys=True), "windows": json.dumps({k: str(v) for k, v in win.items()}),
-             "symbols": ",".join(symbols)}
+             "symbols": ",".join(symbols), "base_rates": rates}
     parts["all"] = hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:12]
     return parts
 
@@ -205,6 +208,11 @@ def main(argv: Optional[List[str]] = None, run: Callable[[List[str], object], in
                 if still:
                     summary["outcome"] = f"GRID_INCOMPLETE ({name}): nothing promoted; missing {still}"
                     return 2
+            from jarvis.intelligence.honest_base_rates import DEFAULT_REPORT_PATH
+            current = _sha_file(DEFAULT_REPORT_PATH) if os.path.isfile(DEFAULT_REPORT_PATH) else "missing"
+            if current != fp["base_rates"]:
+                summary["outcome"] = "PROBABILITY_INPUT_CHANGED: rerun required"
+                return 2
             cand = os.path.join(STAGING, "mode_backtest_report.candidate.json")
             if run([py, "tools/loss_audit_eval.py", os.path.join(cells, "holdout"),
                     "--train-run", os.path.join(cells, "train"), "--write-mode-report", cand,
