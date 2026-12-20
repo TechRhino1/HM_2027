@@ -98,14 +98,12 @@ def run_one(args: Dict[str, Any]) -> Dict[str, Any]:
             import pandas as _pd
             lo = _pd.Timestamp(_start) if _start else None
             hi = _pd.Timestamp(_end) if _end else None
-            frames = {
-                tf: f[(f["time"] >= lo) if lo is not None else True]
-                for tf, f in frames.items()
-            }
-            frames = {
-                tf: f[(f["time"] <= hi) if hi is not None else True]
-                for tf, f in frames.items()
-            }
+            if lo is not None:
+                frames = {tf: f[f["time"] >= lo] for tf, f in frames.items()}
+            if hi is not None:
+                if len(_end) == 10:  # calendar dates include the entire UTC day
+                    hi += _pd.Timedelta(days=1) - _pd.Timedelta(nanoseconds=1)
+                frames = {tf: f[f["time"] <= hi] for tf, f in frames.items()}
             frames = {tf: f.reset_index(drop=True) for tf, f in frames.items() if len(f) > 0}
             if not frames:
                 return {"symbol": symbol, "style": style, "error": "no bars in requested window"}

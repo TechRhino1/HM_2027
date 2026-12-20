@@ -2574,8 +2574,10 @@ class JarvisRequestHandler(BaseHTTPRequestHandler):
 
         orch = getattr(self, "orchestrator", None)
         if path == "/api/monitor":
+            from jarvis.api.validation_status import snapshot as validation_snapshot
             llm = getattr(orch, "llm_controller", None)
             self._send_json({
+                "validation": validation_snapshot(),
                 "monitor": getattr(orch, "monitor_state", {}) or {},
                 "position_monitor": (orch._position_monitor_status()
                                      if hasattr(orch, "_position_monitor_status") else None),

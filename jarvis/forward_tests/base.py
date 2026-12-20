@@ -138,7 +138,9 @@ def gated_forward_entry(orch, sym: str, order: str, lots: float, stop: float, tp
     blocked = orch.execution_engine._pre_send_verify(decision, lots, spec)
     if blocked is not None:
         _dj.record_attempt(trace, status="BLOCKED", lots=lots)
-        return blocked
+        failures = [r["rule"] for r in (getattr(decision, "verification", None) or {}).get("reasons", [])
+                    if not r.get("ok") and "rule" in r]
+        return {**blocked, "pre_send_rejected": True, "timeout_only": failures == ["time_budget"]}
     import time as _time
     tick0 = client.get_tick(sym) if hasattr(client, "get_tick") else None
     t0 = _time.perf_counter()

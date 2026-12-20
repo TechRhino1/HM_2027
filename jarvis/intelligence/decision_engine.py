@@ -224,7 +224,11 @@ def consistent_gate(symbol: str, style: str, side: str, price: float, risk_dist:
         if ok and ev <= 0:
             logger.error(f"[{symbol}] consistent gate INCONSISTENT: p_used {p:.4f} >= {req:.4f} but EV_R {ev:.4f} <= 0")
             return dict(out, passes=False, reason="calculation inconsistency: probability passed, EV_R <= 0")
-        if not ok and p < tm.break_even_p(rr_money, c_r):
+        if out["probability_block"] == "execution_cost":
+            why = f"spread and slippage raise required probability from {zero_required:.4f} to {req:.4f} (estimate {p:.4f})"
+        elif out["probability_block"] == "setup_probability":
+            why = "setup probability below the zero-cost threshold"
+        elif not ok and p < tm.break_even_p(rr_money, c_r):
             why = "history does not support break-even at this RR"
         return dict(out, passes=bool(ok), reason=why)
     except Exception as exc:  # noqa: BLE001 - never take the decision loop down; record why

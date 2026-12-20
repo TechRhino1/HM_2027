@@ -448,7 +448,9 @@ class BacktestEngine:
             history_slice = df_h1.iloc[window_start:i]
             current_bar = df_h1.iloc[i]
             next_bar = df_h1.iloc[i + 1]
-            bar_spread = bar_spread_pips(current_bar, spec, spread_pips) if _per_bar else spread_pips
+            # The signal history ends at i-1. The bar stamped i is still forming.
+            bar_spread = (bar_spread_pips(history_slice.iloc[-1], spec, spread_pips)
+                          if _per_bar and len(history_slice) else spread_pips)
             fill_spread = bar_spread_pips(next_bar, spec, spread_pips) if _per_bar else spread_pips
 
             bar_time = current_bar.get("time") if "time" in current_bar else None
@@ -861,7 +863,7 @@ class BacktestEngine:
                         "volume_step": volume_step
                     }
                     auth_res = self.risk_engine.authorize_execution(
-                        decision, account_snap, [], sym_info, bar_spread,
+                        decision, account_snap, [], sym_info, context.volatility.current_spread_pips,
                         # In calibrated mode entry selection is owned by
                         # entry_policy, which deliberately trades setups the
                         # legacy gate stack rejected. Without this the risk

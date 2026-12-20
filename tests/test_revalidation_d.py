@@ -240,7 +240,8 @@ def test_runner_replays_the_live_exit_reuses_cells_and_promotes(ev_env, monkeypa
             os.makedirs(out, exist_ok=True)
             for sym in cmd[cmd.index("--symbols") + 1].split(","):
                 for style in cmd[cmd.index("--styles") + 1].split(","):
-                    open(os.path.join(out, f"{sym}__{style}.json"), "w").write("{}")
+                    write({"symbol": sym, "style": style, "metrics": {}, "trades": [], "n_trades": 0},
+                          tmp / "staging" / "cells" / os.path.basename(os.path.dirname(out)) / os.path.basename(out) / f"{sym}__{style}.json")
         if "loss_audit_eval.py" in cmd[1]:
             write(_report([_row("EURUSD", -0.05)]), tmp / "staging" / "mode_backtest_report.candidate.json")
         return 0

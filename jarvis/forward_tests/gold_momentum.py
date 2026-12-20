@@ -96,8 +96,21 @@ class _BarForwardTest(_LeadBase):
             return f"{self.HOLD_MIN}-minute cooldown"
         state.write_text(str(epoch))
         self._last_bar[sym] = bar
-        self._enter(sym, side, tick["ask" if side > 0 else "bid"], risk, 2.)
-        return "entry evaluated"
+        result = self._enter(sym, side, tick["ask" if side > 0 else "bid"], risk, 2.)
+        if not result:
+            return "entry skipped or unconfirmed"
+        if result.get("status") == "BLOCKED" and result.get("pre_send_rejected"):
+            # No broker call occurred. Re-evaluate once on the next poll with
+            # a fresh quote and all checks, still inside the entry window.
+            retry = result.get("timeout_only") and getattr(self, "_retry_bar", None) != bar
+            if retry:
+                self._retry_bar = bar
+                self._last_bar.pop(sym, None)
+            # A definitive rejection consumes at most the current signal bar.
+            delay = 0 if retry else int(pd.Timedelta(self.PERIOD).total_seconds())
+            state.write_text(str(epoch - self.HOLD_MIN * 60 + delay))
+            return "verifier timeout, rechecking once" if retry else "pre-send rejected"
+        return f"entry {result.get('status', 'unconfirmed')}"
 
 
 class GoldMomentum(_BarForwardTest):

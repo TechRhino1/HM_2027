@@ -131,7 +131,21 @@ def m1_reaches(symbols: List[str], start: dt.date, data_dir: Optional[str] = Non
 
 
 def _missing(out: str, symbols: List[str], styles: List[str]) -> List[str]:
-    return [f"{s}__{st}" for st in styles for s in symbols if not os.path.exists(os.path.join(out, f"{s}__{st}.json"))]
+    missing = []
+    for st in styles:
+        for s in symbols:
+            key = f"{s}__{st}"
+            try:
+                with open(os.path.join(out, key + ".json"), encoding="utf-8") as f:
+                    row = json.load(f)
+                if (isinstance(row, dict) and "error" not in row and row.get("symbol") == s
+                        and row.get("style") == st and isinstance(row.get("metrics"), dict)
+                        and isinstance(row.get("trades"), list) and row.get("n_trades") == len(row["trades"])):
+                    continue
+            except (OSError, ValueError):
+                pass
+            missing.append(key)
+    return missing
 
 
 def _run(cmd: List[str], log) -> int:
@@ -191,20 +205,30 @@ def main(argv: Optional[List[str]] = None, run: Callable[[List[str], object], in
             fp = fingerprint(symbols, {"exit_mode": mode, "exit_hold_symbols": hold, "exit_cells": cells_cfg}, win)
             summary["fingerprint"] = fp
             cells = os.path.join(STAGING, "cells", fp["all"])
-            stages = [("holdout", styles, win["holdout_start"], win["holdout_end"]),
-                      ("train", [s for s in styles if s not in NO_TRAIN or m1_reaches(symbols, win["train_start"])],
+            scalp_symbols = [s for s in symbols if "SCALP" in styles and m1_reaches([s], win["train_start"])]
+            summary["scalp_train_symbols"] = scalp_symbols
+            stages = [("holdout", symbols, styles, win["holdout_start"], win["holdout_end"]),
+                      ("train", symbols, [s for s in styles if s not in NO_TRAIN],
+                       win["train_start"], win["train_end"]),
+                      ("train", scalp_symbols, ["SCALP"],
                        win["train_start"], win["train_end"])]
-            for name, sts, start, stop in stages:
+            for name, stage_symbols, sts, start, stop in stages:
                 out = os.path.join(cells, name)
-                todo = _missing(out, symbols, sts)
+                todo = _missing(out, stage_symbols, sts)
                 if not todo or not sts:
                     continue
-                cmd = [py, "tools/backtests/run_mode_backtest.py", "--workers", str(a.workers), "--days", str(CACHE_DAYS),
-                       "--symbols", ",".join(sorted({t.split("__")[0] for t in todo})), "--styles", ",".join(sts),
-                       "--start", str(start), "--end", str(stop), "--out", out]
-                cmd += ["--exit-mode", "live"]   # exactly what live resolves per symbol x style
-                run(cmd, log)
-                still = _missing(out, symbols, sts)
+                # Resume only the missing pairs, never the full cross product.
+                groups = {}
+                for symbol in stage_symbols:
+                    needed = tuple(st for st in sts if f"{symbol}__{st}" in todo)
+                    if needed:
+                        groups.setdefault(needed, []).append(symbol)
+                for needed, batch in groups.items():
+                    cmd = [py, "tools/backtests/run_mode_backtest.py", "--workers", str(a.workers), "--days", str(CACHE_DAYS),
+                           "--symbols", ",".join(batch), "--styles", ",".join(needed),
+                           "--start", str(start), "--end", str(stop), "--out", out, "--exit-mode", "live"]
+                    run(cmd, log)
+                still = _missing(out, stage_symbols, sts)
                 if still:
                     summary["outcome"] = f"GRID_INCOMPLETE ({name}): nothing promoted; missing {still}"
                     return 2

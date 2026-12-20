@@ -67,6 +67,7 @@ export interface Advisory { ts: string; recommendations: { area: string; finding
 export interface MonitorAction { ts: string; ticket: number; symbol: string; side: string; rule: string; action: string;
   status: string; detail?: string; old_sl?: number | null; new_sl?: number | null; reason?: string }
 export interface MonitorResp {
+  validation?: { run?: string; phase?: string; done?: number; total?: number; failures?: number; btc?: { last?: string; status?: string } };
   monitor: { status?: Health; checked_at?: string; checks?: Record<string, Check> };
   advisory?: Advisory | null;
   monitor_actions?: MonitorAction[];

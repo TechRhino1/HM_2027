@@ -26,7 +26,7 @@ export function CheckTile({ name, c, history }: { name: string; c: Check; histor
         <b className="small">{label}</b>
         <Badge tone={HEALTH_TONE[c.status]} dot>{c.escalated ? "persistent " : ""}{WORD[c.status] ?? String(c.status).toLowerCase()}</Badge>
       </div>
-      {!!c.value && name !== "broker_account" && <div className="mono tile-val">{Number.isInteger(c.value) ? c.value : fixed(c.value, 2)}</div>}
+      {typeof c.value === "number" && name !== "broker_account" && <div className="mono tile-val">{Number.isInteger(c.value) ? c.value : fixed(c.value, 2)}</div>}
       <div className="muted small">{c.detail}</div>
       <StatusStrip quiet history={history} name={name} label={`${label}, last two hours`} />
     </div>
@@ -117,9 +117,18 @@ export function Health() {
   const n = countByStatus(checks);
   const total = n.OK + n.WARN + n.CRITICAL;
   const history = mon.data?.history;
+  const validation = mon.data?.validation;
 
   return (
     <>
+      {validation?.run && <Card title="Scanner validation" sub={`Run ${validation.run} · counts update after each job finishes`}>
+        <div className="row between">
+          <b>{validation.phase === "DRY_RUN" ? "Candidate ready for review" : validation.phase}</b>
+          <Badge tone={validation.failures ? "warn" : "flat"}>{validation.failures} failed</Badge>
+        </div>
+        {!!validation.total && <div>{validation.done} of {validation.total} jobs finished in this batch</div>}
+        {validation.btc && <div className="muted small">BTCUSD failed breakout · paper only · {validation.btc.status ?? "waiting"} · {validation.btc.last ? ago(validation.btc.last) : "awaiting first bar"}</div>}
+      </Card>}
       <Card title="System health" sub={m?.checked_at ? `checked ${ago(m.checked_at)} · the watchdog re-checks every minute` : "waiting for the first watchdog pass"}
         actions={m?.status && <Badge tone={HEALTH_TONE[m.status]} dot>{WORD[m.status]}</Badge>}>
         <ErrorNote error={mon.error} onRetry={mon.reload} />

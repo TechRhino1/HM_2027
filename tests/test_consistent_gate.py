@@ -169,6 +169,7 @@ def test_reports_when_tighter_spread_cannot_rescue_a_setup():
     assert _gate(.42)["probability_block"] == "base_rate"
     costly = _gate(.435)
     assert costly["probability_block"] == "execution_cost"
+    assert "spread and slippage" in costly["reason"]
     assert costly["zero_cost_required"] == pytest.approx(.43)
     assert costly["probability_shortfall"] == pytest.approx(.0054)
     assert _gate(.45)["probability_block"] is None
