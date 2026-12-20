@@ -25,7 +25,7 @@ def desk(an: Dict[str, Any]) -> Dict[str, Any]:
     t = an["years_to_expiry"]
     decay: List[Dict[str, float]] = []
     for hours in (0, 1, 2, 3, 6, 24):
-        tl = max(t - hours / (365 * 24), 1 / (365 * 24 * 60))
+        tl = max(t - hours / (365 * 24), 0.0)
         if hours / 24 > days:
             break
         straddle = black76(fwd, k, tl, atm_iv, True) + black76(fwd, k, tl, atm_iv, False)

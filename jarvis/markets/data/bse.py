@@ -8,7 +8,7 @@ from typing import Any, Dict, Optional, Tuple
 from urllib.parse import quote as urlquote
 
 from .models import ChainRow, OptionChain, OptionSide, Provenance
-from .nse import SourceError, _lot_from_book
+from .nse import SourceError, _lot_from_book, _ist_epoch
 
 API = "https://api.bseindia.com/BseIndiaAPI/api"
 HEADERS = {"Referer": "https://www.bseindia.com/", "Origin": "https://www.bseindia.com"}
@@ -99,9 +99,15 @@ def option_chain(symbol: str, expiry: Optional[str] = None, session_open: bool =
         raise SourceError(f"BSE {sym} {exp}: empty chain")
     rows.sort(key=lambda r: r.strike)
     spot = _f(table[0].get("UlaValue")) or meta["spot"]
-    # BSE sends no timestamp: we record when we fetched it and say so.
-    prov = Provenance(source="bse:DerivOptionChain_IV@api.bseindia.com", kind="live" if session_open else "close",
-                      as_of=time.time(), note="BSE payload has no timestamp; as_of is our fetch time")
+    # ASON can be a post-market publication time (e.g. 20:01 IST), not a last trade.
+    ason = data.get("ASON")
+    label = str(ason.get("DT_TM") or "").strip() if isinstance(ason,dict) else ""
+    publication = _ist_epoch(label, "%d %b %Y | %H:%M")
+    if publication and publication > time.time():
+        publication = None
+    prov = Provenance(source="bse:DerivOptionChain_IV@api.bseindia.com", kind="unavailable",
+                      as_of=None, note="No contract quote timestamp. Research only." +
+                      (f" BSE published {label} IST." if publication else ""))
     exp_norm = datetime.strptime(exp, "%d %b %Y").strftime("%d-%b-%Y")
     return OptionChain(symbol=sym, expiry=exp_norm, expiries=[datetime.strptime(e, "%d %b %Y").strftime("%d-%b-%Y") for e in meta["expiries"]],
-                       spot=spot, rows=rows, lot_size=_lot_from_book(rows), prov=prov)
+                       spot=spot, rows=rows, lot_size=_lot_from_book(rows), prov=prov, published_at=publication)

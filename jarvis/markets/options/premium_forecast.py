@@ -17,7 +17,7 @@ IV_SHIFTS = (-3.0, 0.0, 3.0)  # vol points
 def forecast(fwd: float, strike: float, is_call: bool, iv_pct: float, t_years: float, horizon_days: float,
              premium_now: float) -> Dict[str, Any]:
     h = min(horizon_days / 365.0, t_years)
-    t_left = max(t_years - h, 1 / (365 * 24 * 60))
+    t_left = max(t_years - h, 0.0)
     move_sd = fwd * (iv_pct / 100) * math.sqrt(h) if h > 0 else 0.0
     rows: List[Dict[str, Any]] = []
     for k in SPOT_SIGMAS:

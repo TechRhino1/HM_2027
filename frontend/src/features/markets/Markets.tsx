@@ -3,8 +3,10 @@ import { Fno } from "./Fno";
 import { Equities } from "./Equities";
 import { Sources } from "./Sources";
 import { Inst } from "./Inst";
+import { IndiaLab } from "./IndiaLab";
 
 const TABS = [
+  { value: "lab", label: "India AI" },
   { value: "fno", label: "India F&O" },
   { value: "inst", label: "Institutional" },
   { value: "india", label: "India equities" },
@@ -18,6 +20,7 @@ export default function Markets({ sub, go }: { sub: string; go: (r: string) => v
   return (
     <>
       <Seg value={tab} onChange={(v) => go(`markets/${v}`)} options={TABS} />
+      {tab === "lab" && <IndiaLab />}
       {tab === "fno" && <Fno />}
       {tab === "inst" && <Inst />}
       {tab === "india" && <Equities key="IN" market="IN" />}

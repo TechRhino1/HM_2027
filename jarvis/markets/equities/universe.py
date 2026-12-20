@@ -71,5 +71,6 @@ def meta(market: str) -> Dict[str, Dict[str, str]]:
 def tv_id(symbol: str, market: str) -> str:
     s = symbol.upper()
     if market == "IN":
-        return f"NSE:{s}"
+        from ..data.tradingview import india_id
+        return india_id(s)
     return f"{'NYSE' if s in _NYSE else 'NASDAQ'}:{s}"

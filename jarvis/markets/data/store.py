@@ -65,8 +65,10 @@ def atm_iv_of(chain) -> Optional[float]:
 
 
 def record_chain(chain) -> None:
+    if not chain.prov.as_of or chain.prov.as_of > time.time():
+        return
     payload = gzip.compress(json.dumps(asdict(chain), default=str).encode())
-    ts = chain.prov.as_of or time.time()
+    ts = chain.prov.as_of
     iv = atm_iv_of(chain)
     with _lock, _db() as con:
         con.execute("INSERT OR REPLACE INTO chain_snapshots VALUES (?,?,?,?,?)", (chain.symbol, chain.expiry, ts, chain.spot, payload))
@@ -193,3 +195,5 @@ def start_recorder() -> None:
     if RECORDER is None:
         RECORDER = Recorder()
         RECORDER.start()
+        from ..india_lab import start
+        start(RECORDER.stop)

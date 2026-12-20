@@ -23,7 +23,7 @@ from ..data.nse import IST, SourceError
 from ..options import chain_analytics, expiry, premium_forecast, strategies, volatility
 
 logger = logging.getLogger(__name__)
-INDICES = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX"]
+INDICES = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "NIFTYNXT50", "NIFTYFPI", "BANKEX"]
 MAX_LEG_SPREAD_PCT = {"index": 2.0, "stock": 5.0}
 
 
@@ -110,7 +110,8 @@ def advise(symbol: str, expiry_date: Optional[str] = None) -> Dict[str, Any]:
     blocked = {"symbol": sym, "prov": prov, "status": "NO_TRADE", "validation": validation}
     if expiry_date and expiry_date != an["expiry"]:
         return {**blocked, "reason": f"Requested {expiry_date}, received {an['expiry']}. Select a listed expiry."}
-    expiry_at = datetime.strptime(an["expiry"], "%d-%b-%Y").replace(hour=15, minute=30, tzinfo=IST)
+    from ..options.pricing import expiry_time
+    expiry_at = expiry_time(an["expiry"],sym)
     if datetime.now(IST) >= expiry_at:
         return {**blocked, "reason": "Contract expired. Select a later expiry."}
     if not an.get("lot_size") or an["lot_size"] <= 0:

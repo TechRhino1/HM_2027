@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:india": "vite build --config vite.india.ts",
     "test": "vitest run",
     "typecheck": "tsc -b"
   },

@@ -28,6 +28,12 @@ def q1(query: Dict[str, List[str]], key: str, default: str = "") -> str:
     return (query.get(key) or [default])[0].strip()
 
 
+@route("/api/markets/india-lab")
+def india_lab(q):
+    from .india_lab import dashboard
+    return dashboard()
+
+
 class ProvenanceMissing(RuntimeError):
     pass
 
@@ -173,6 +179,8 @@ def _fno_evaluate(q):
         if lg is None:
             return {"error": f"no tradable quote for {k} {kind} {side}", "prov": c.prov.to_dict()}
         legs.append(lg)
+    if not c.prov.as_of or an["years_to_expiry"] <= 0:
+        return {"error":"A dated, unexpired option chain is required","prov":c.prov.to_dict()}
     if not legs or not an["atm_iv"]:
         return {"error": "need at least one leg and a live ATM IV", "prov": c.prov.to_dict()}
     vol = volatility.regime(sym, an["atm_iv"])
@@ -193,6 +201,9 @@ def _fno_premium(q):
     kind = q1(q, "type", "CE").upper()
     row = next((r for r in an["strikes"] if r["strike"] == k), None)
     side = row and row.get("call" if kind == "CE" else "put")
+    if not c.prov.as_of or an["years_to_expiry"] <= 0 or not side or not side.get("mid"):
+        return {"error":"Forecast requires an unexpired contract and timestamped bid and ask",
+                "last_trade":side.get("ltp") if side else None,"prov":c.prov.to_dict()}
     if not side or not side.get("iv"):
         return {"error": f"no live IV for {k:g} {kind}", "prov": c.prov.to_dict()}
     out = premium_forecast.forecast(an["forward"], k, kind == "CE", side["iv"], an["years_to_expiry"],

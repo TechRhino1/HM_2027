@@ -18,7 +18,7 @@ import { CandleChart, Candle } from "../../components/Chart";
 import { DEFAULT_LAYERS, LayerBar, Layers, LevelList, useChartIntel } from "../../components/ChartIntel";
 import { Builder, Chain, CondorTest, ExpiryDesk, Flows, Scanner, Structure, TrackRecord, Volatility } from "./FnoPanels";
 
-const UNDERLYINGS = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX"];
+const UNDERLYINGS = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "NIFTYNXT50", "NIFTYFPI", "BANKEX"];
 const TABS = [
   { value: "chain", label: "Chain" }, { value: "structure", label: "Structure" }, { value: "vol", label: "Volatility" },
   { value: "expiry", label: "Expiry" }, { value: "flows", label: "Flows" }, { value: "builder", label: "Builder" },

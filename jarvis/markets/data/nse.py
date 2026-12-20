@@ -25,7 +25,7 @@ HOSTS = ("https://www.nseindia.in", "https://www.nseindia.com")
 ARCHIVE_HOSTS = (("https://nsearchives.nseindia.in", "https://www.nseindia.in"),
                  ("https://nsearchives.nseindia.com", "https://www.nseindia.com"))
 IST = timezone(timedelta(hours=5, minutes=30))
-INDEX_SYMBOLS = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50"}
+INDEX_SYMBOLS = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50", "NIFTYFPI"}
 _TIMEOUT = 12
 
 
@@ -198,13 +198,15 @@ def parse_chain(symbol: str, contract_info: Dict[str, Any], v3: Dict[str, Any], 
 
 def option_chain(symbol: str, expiry: Optional[str] = None, session_open: bool = True) -> OptionChain:
     sym = symbol.upper().strip()
-    info, _ = CLIENT.get_json(f"/api/option-chain-contract-info?symbol={sym}", ttl=600)
+    from urllib.parse import quote
+    encoded = quote(sym,safe="")
+    info, _ = CLIENT.get_json(f"/api/option-chain-contract-info?symbol={encoded}", ttl=600)
     expiries = info.get("expiryDates") or []
     if not expiries:
         raise SourceError(f"NSE {sym}: no expiries listed")
     exp = expiry if expiry in expiries else expiries[0]
     kind = "Indices" if sym in INDEX_SYMBOLS else "Equity"
-    v3, host = CLIENT.get_json(f"/api/option-chain-v3?type={kind}&symbol={sym}&expiry={exp}", ttl=20)
+    v3, host = CLIENT.get_json(f"/api/option-chain-v3?type={kind}&symbol={encoded}&expiry={exp}", ttl=20)
     return parse_chain(sym, info, v3, exp, host, session_open)
 
 

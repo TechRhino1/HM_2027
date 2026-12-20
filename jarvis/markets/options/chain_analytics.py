@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import math
 import statistics
+from datetime import datetime
+from ..data.nse import IST, INDEX_SYMBOLS
 from typing import Any, Dict, List, Optional
 
 from ..data.models import OptionChain, OptionSide
@@ -19,9 +21,7 @@ def mid(side: Optional[OptionSide]) -> Optional[float]:
         return None
     if side.bid and side.ask and 0 < side.bid <= side.ask and math.isfinite(side.ask):
         return (side.bid + side.ask) / 2
-    if side.bid and side.ask:
-        return None  # Never substitute a trade for a crossed book.
-    return side.ltp if side.ltp and side.ltp > 0 and math.isfinite(side.ltp) else None
+    return None
 
 
 def spread_pct(side: Optional[OptionSide]) -> Optional[float]:
@@ -47,8 +47,13 @@ def buildup(price_chg: float, oi_chg: int) -> str:
     return "neutral"
 
 
-def analyse(chain: OptionChain) -> Dict[str, Any]:
-    t = years_to_expiry(chain.expiry)
+def analyse(chain: OptionChain, *, as_of=None) -> Dict[str, Any]:
+    if as_of is None and chain.prov.as_of:
+        as_of = datetime.fromtimestamp(chain.prov.as_of,IST)
+    index = chain.symbol in INDEX_SYMBOLS or chain.symbol in ("SENSEX","BANKEX")
+    t = (years_to_expiry(chain.expiry, as_of) if index else
+         years_to_expiry(chain.expiry, as_of, symbol=chain.symbol))
+    timed = as_of is not None and chain.prov.as_of is not None
     fwd = forward(chain)
     lot = chain.lot_size or 1
     strikes: List[Dict[str, Any]] = []
@@ -59,17 +64,18 @@ def analyse(chain: OptionChain) -> Dict[str, Any]:
                 row[name] = None
                 continue
             m = mid(side)
-            iv_solved = implied_vol(m, fwd, r.strike, t, is_call) if m else None
+            iv_solved = implied_vol(m, fwd, r.strike, t, is_call) if m and timed else None
             # IV solved from the live mid against the chain's own forward keeps pricing self-consistent;
             # the exchange's IV (computed on its own spot/rate) is only a fallback.
-            iv = iv_solved or ((side.iv / 100.0) if side.iv else None)
-            g = greeks(fwd, r.strike, t, iv, is_call) if iv else None
+            iv = iv_solved or ((side.iv / 100.0) if side.iv and math.isfinite(side.iv) and side.iv>0 else None)
+            g = greeks(fwd, r.strike, t, iv, is_call) if iv and timed and t>0 and m else None
             row[name] = {
                 "ltp": side.ltp, "bid": side.bid, "ask": side.ask, "mid": m, "spread_pct": spread_pct(side),
                 "oi": side.oi, "oi_change": side.oi_change, "oi_change_pct": side.oi_change_pct, "volume": side.volume,
-                "iv": round(iv * 100, 2) if iv else None, "iv_source": "solved_from_mid" if iv_solved else ("exchange" if side.iv else None), "exchange_iv": side.iv,
+                "iv": round(iv * 100, 6) if iv else None, "iv_source": "solved_from_mid" if iv_solved else ("exchange" if iv else None), "exchange_iv": side.iv,
+                "premium_source": "mid" if m else "last_trade_only" if side.ltp>0 else "unavailable",
                 "change": side.change, "buildup": buildup(side.change, side.oi_change),
-                **({k: round(v, 5) for k, v in g.items()} if g else {}),
+                **({k: round(v, 10) for k, v in g.items()} if g else {}),
             }
         strikes.append(row)
 
@@ -78,7 +84,7 @@ def analyse(chain: OptionChain) -> Dict[str, Any]:
     atm = min(strikes, key=lambda s: abs(s["strike"] - fwd))
     atm_iv_vals = [x["iv"] for x in (atm.get("call"), atm.get("put")) if x and x.get("iv")]
     atm_iv = sum(atm_iv_vals) / len(atm_iv_vals) / 100 if atm_iv_vals else None
-    straddle = (atm["call"]["mid"] or 0) + (atm["put"]["mid"] or 0) if atm.get("call") and atm.get("put") else None
+    straddle = sum(atm[k]["mid"] for k in ("call","put")) if all(atm.get(k) and atm[k]["mid"] for k in ("call","put")) else None
 
     tot_call_oi = sum(c["oi"] for _, c in calls)
     tot_put_oi = sum(p["oi"] for _, p in puts)

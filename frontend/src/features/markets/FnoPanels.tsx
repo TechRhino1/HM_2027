@@ -62,9 +62,9 @@ export function Chain({ data, error, loading, reload, onLeg }: {
       <td key="chg" className={`num ${tone(s?.oi_change)}`}>{lakh(s?.oi_change)} <Buildup b={s?.buildup} /></td>,
       <td key="iv" className="num" title={s?.iv_source || ""}>{isNum(s?.iv) ? fixed(s!.iv, 1) : "—"}</td>,
       <td key="d" className="num">{isNum(s?.delta) ? fixed(s!.delta, 2) : "—"}</td>,
-      <td key="ba" className="num faint">{isNum(s?.bid) ? `${fixed(s!.bid, 2)} / ${fixed(s!.ask, 2)}` : "—"}</td>,
+      <td key="ba" className="num faint">{isNum(s?.bid) && isNum(s?.ask) ? `${fixed(s!.bid, 2)} / ${fixed(s!.ask, 2)}` : "—"}</td>,
       <td key="ltp" className="num mk-pick" onClick={() => add(strike, type, s)} title={`Add ${side} ${strike} ${type} to the builder`}>
-        <b>{isNum(s?.ltp) ? fixed(s!.ltp, 2) : "—"}</b>
+        <b>{isNum(s?.ltp) && s.ltp>0 ? fixed(s.ltp, 2) : "—"}</b>
       </td>,
     ];
     return type === "CE" ? c : c.reverse();
@@ -72,6 +72,7 @@ export function Chain({ data, error, loading, reload, onLeg }: {
   return (
     <Card title="Option chain" sub={<>ATM ±15 strikes · click a price to add a {side} leg · bell = alert on the wall / max pain · LB long build-up<Explain metric="long_buildup" />, SB short build-up<Explain metric="short_buildup" />, SC short covering<Explain metric="short_covering" />, LU long unwinding<Explain metric="long_unwinding" /></>} flush
       actions={<><Seg value={side} onChange={setSide} options={[{ value: "BUY", label: "Buy" }, { value: "SELL", label: "Sell" }]} /><ProvBadge prov={data?.prov} /></>}>
+      {sym==="SENSEX" && <p className="muted">BSE last trades are reference prices. Blank bids and offers mean no two-sided quote was supplied. Without a quote timestamp, live confirmation is disabled.</p>}
       <ErrorNote error={error} onRetry={reload} />
       {loading && !data ? <Loading rows={8} /> : !rows.length ? <Empty title="No chain data" /> : (
         <div className="table-wrap mk-chain">

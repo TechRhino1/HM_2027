@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 POLITE_SEC = 0.34  # ≤ 3 archive requests per second
 TERM_SYMBOLS = ("NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX")
 INDEX_FUT_LISTS = ("nse50_fut", "nifty_bank_fut", "finnifty_fut", "niftynxt50_fut")  # NSE serves no live MIDCPNIFTY list
-INDEX_UNDERLYINGS = ("NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50")
+INDEX_UNDERLYINGS = ("NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50", "NIFTYFPI")
 DELIV_VOL_X, DELIV_PCT_X, DELIV_MIN_HISTORY = 1.5, 1.2, 10
 
 # ---------------------------------------------------------------- storage

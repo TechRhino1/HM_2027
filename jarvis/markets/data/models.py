@@ -45,7 +45,7 @@ def unavailable(source: str, note: str) -> Provenance:
 def grade(source: str, as_of: Optional[float], session_open: bool, fresh_sec: float,
           delay_sec: Optional[int] = None) -> Provenance:
     """Classify a real value by its actual age, not by what the source claims."""
-    if as_of is None:
+    if as_of is None or not 0 < as_of <= time.time():
         return Provenance(source=source, kind="unavailable", as_of=None, note="no timestamp from source")
     if delay_sec:
         return Provenance(source=source, kind="delayed", as_of=as_of, delay_sec=delay_sec)
@@ -106,6 +106,7 @@ class OptionChain:
     rows: List[ChainRow]
     lot_size: Optional[int]
     prov: Provenance
+    published_at: Optional[float] = None  # Report publication only. Never a quote time.
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)

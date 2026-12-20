@@ -7,7 +7,7 @@ import math
 from datetime import datetime
 from typing import Dict, Optional
 
-from ..data.nse import IST
+from ..data.nse import IST, INDEX_SYMBOLS
 
 SQRT2 = math.sqrt(2.0)
 
@@ -20,11 +20,19 @@ def npdf(x: float) -> float:
     return math.exp(-0.5 * x * x) / math.sqrt(2 * math.pi)
 
 
-def years_to_expiry(expiry: str, now: Optional[datetime] = None) -> float:
-    """Exchange expiry "23-Nov-2026" settles at 15:30 IST. Floors at one minute so Greeks stay finite on expiry day."""
+def expiry_time(expiry: str, symbol: str = "") -> datetime:
+    """NSE closing auction rules distinguish stock options from expiring index contracts."""
     end = datetime.strptime(expiry, "%d-%b-%Y").replace(hour=15, minute=30, tzinfo=IST)
+    if (symbol and symbol not in INDEX_SYMBOLS and symbol not in ("SENSEX","BANKEX")
+            and end >= datetime(2026,12,7,tzinfo=IST)):
+        end=end.replace(minute=45)
+    return end
+
+
+def years_to_expiry(expiry: str, now: Optional[datetime] = None, *, symbol: str = "") -> float:
+    end = expiry_time(expiry,symbol)
     now = now or datetime.now(IST)
-    return max((end - now).total_seconds(), 60.0) / (365.0 * 86400.0)
+    return max((end - now).total_seconds(), 0.0) / (365.0 * 86400.0)
 
 
 def black76(fwd: float, k: float, t: float, vol: float, is_call: bool) -> float:
@@ -51,17 +59,21 @@ def greeks(fwd: float, k: float, t: float, vol: float, is_call: bool) -> Dict[st
 
 def implied_vol(price: float, fwd: float, k: float, t: float, is_call: bool) -> Optional[float]:
     """Bisection on Black-76. None when the price sits below intrinsic or above the forward (no valid IV)."""
+    if not all(math.isfinite(v) and v>0 for v in (price,fwd,k,t)):
+        return None
     intrinsic = max(0.0, (fwd - k) if is_call else (k - fwd))
     if price <= intrinsic + 1e-9 or price >= (fwd if is_call else k):
         return None
-    lo, hi = 1e-4, 5.0
+    lo, hi = 0.0, 5.0
+    if price > black76(fwd,k,t,hi,is_call):
+        return None
     for _ in range(100):
         mid = 0.5 * (lo + hi)
         if black76(fwd, k, t, mid, is_call) > price:
             hi = mid
         else:
             lo = mid
-        if hi - lo < 1e-6:
+        if hi - lo < 1e-10:
             break
     return 0.5 * (lo + hi)
 

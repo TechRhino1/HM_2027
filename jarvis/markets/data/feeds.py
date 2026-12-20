@@ -90,6 +90,7 @@ def session(market: str) -> Dict[str, Any]:
 
 
 NSE_INDEX_NAMES = {"NIFTY": "NIFTY 50", "BANKNIFTY": "NIFTY BANK", "FINNIFTY": "NIFTY FINANCIAL SERVICES",
+                   "NIFTYNXT50":"NIFTY NEXT 50", "NIFTYFPI":"NIFTY INDIA FPI 150",
                    "MIDCPNIFTY": "NIFTY MIDCAP SELECT", "INDIAVIX": "INDIA VIX"}
 
 
@@ -108,8 +109,7 @@ def _exchange_index_quote(symbol: str, is_open: bool) -> Optional[Dict[str, Any]
         if s in bse.SCRIP:
             spot = bse.expiries(s)["spot"]
             if spot > 0:
-                prov = Provenance(source="bse:ddlExpiry_IV@api.bseindia.com", kind="live" if is_open else "close",
-                                  as_of=time.time(), note="BSE payload has no timestamp; as_of is our fetch time")
+                prov = unavailable("bse:ddlExpiry_IV@api.bseindia.com","No exchange timestamp. Reference only.")
                 return Quote(symbol=s, price=spot, change_pct=None, prev_close=None, day_high=None, day_low=None,
                              volume=None, currency="INR", prov=prov).to_dict()
     except SourceError:
@@ -147,6 +147,8 @@ def quote(symbol: str, market: str) -> Dict[str, Any]:
 
 def tv_ticker(symbol: str, market: str) -> str:
     s = symbol.upper()
+    if market == "IN":
+        return tradingview.india_id(s)
     special = {"NIFTY": "NSE:NIFTY", "BANKNIFTY": "NSE:BANKNIFTY", "FINNIFTY": "NSE:CNXFINANCE", "MIDCPNIFTY": "NSE:NIFTY_MID_SELECT",
                "SENSEX": "BSE:SENSEX", "BANKEX": "BSE:BANKEX", "INDIAVIX": "NSE:INDIAVIX"}
     if s in special:
@@ -205,8 +207,9 @@ def oi_spurts() -> Dict[str, Any]:
     try:
         d = nse.oi_spurts()
         is_open = session("IN")["open"]
-        d["prov"] = Provenance(source=d.pop("source"), kind="live" if is_open else "close", as_of=time.time(),
-                               note=f"NSE timestamp {d.pop('as_of_text', '')}").to_dict()
+        stamp = str(d.pop("as_of_text", "") or "")
+        ts = nse._ist_epoch(stamp,"%d-%b-%Y %H:%M:%S") or nse._ist_epoch(stamp,"%d-%b-%Y %H:%M")
+        d["prov"] = nse.grade(d.pop("source"),ts,is_open,fresh_sec=150).to_dict()
         return d
     except SourceError as exc:
         return {"rows": [], "prov": unavailable("nse:oi-spurts", str(exc)).to_dict()}

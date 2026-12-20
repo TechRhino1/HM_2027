@@ -82,7 +82,7 @@ def _iso_date(epoch: Any) -> Optional[str]:
 def earnings_date(symbol: str, market: str) -> Dict[str, Any]:
     """Next results date (TradingView; may be an estimate until the company confirms it). Raises when it has no such symbol."""
     s = symbol.upper()
-    ids = [universe.tv_id(s, "IN").replace("-", "_")] if market == "IN" else [f"{x}:{s}" for x in ("NASDAQ", "NYSE", "AMEX")]
+    ids = [universe.tv_id(s, "IN")] if market == "IN" else [f"{x}:{s}" for x in ("NASDAQ", "NYSE", "AMEX")]
 
     def fetch():
         row = next(iter(tradingview.scan(ids, market).values()), None)
@@ -190,7 +190,8 @@ def _scan(market: str) -> Dict[str, Any]:
     return {"market": market, "session_open": is_open, "rows": rows, "sectors": sectors,
             "trend_basis": "TradingView Perf.1M and Perf.3M: up if both > 0, down if both < 0, else mixed",
             "momentum": _momentum_block(market, mom),
-            "prov": Provenance(source="yahoo:spark + tradingview:scanner", kind=max(kinds, key=kinds.get), as_of=time.time(),
+            "prov": Provenance(source="yahoo:spark + tradingview:scanner", kind=max(kinds, key=kinds.get),
+                               as_of=min((r["price_prov"]["as_of"] for r in rows if r["price_prov"].get("as_of")),default=None),
                                note="price kinds: " + ", ".join(f"{k}={v}" for k, v in kinds.items()) + "; each row has price_prov and tech_prov").to_dict()}
 
 
