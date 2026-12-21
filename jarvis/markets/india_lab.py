@@ -275,6 +275,8 @@ def _run(stop,root):
 def start(stop):
     if os.environ.get("HM_INDIA_LAB","1")!="0":
         threading.Thread(target=worker,args=(stop,),name="IndiaPaperResearch",daemon=True).start()
+        from . import option_worker
+        option_worker.start(stop)
 
 
 if __name__=="__main__":

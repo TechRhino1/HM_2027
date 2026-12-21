@@ -1682,6 +1682,22 @@ class PositionMonitorEngine:
                 _pol = replace(_pol, be_at_r=1.5, trail_r=1.0)
             self._exit_policy[pos.ticket] = _pol
         policy = self._exit_policy[pos.ticket]
+        # Gold Asia sizes its disaster stop by account equity. A larger balance
+        # must not keep pushing the profit trigger further from the entry.
+        # Derive from the frozen policy each tick so a mode change cannot leak
+        # the demo override into another mode or compound the scaling.
+        if (getattr(pos, "comment", "") == "FT_GAS" and pos.type == "BUY" and canon_sym == "XAUUSD"
+                and not getattr(pos, "is_manual", False) and not self._is_manual_trade(pos)
+                and policy.trail_mode == "institutional" and policy.be_at_r == 1.0
+                and policy.trail_r == 0.7 and policy.lock_floor_r == 0.3):
+            from jarvis.forward_tests.modes import is_demo
+            if is_demo():
+                distance = abs(pos.open_price - self._initial_sl[pos.ticket])
+                cap = pos.open_price * 0.0042
+                if 0 < cap < distance:
+                    scale = cap / distance
+                    policy = replace(policy, be_at_r=scale, trail_r=0.7 * scale,
+                                     lock_floor_r=0.3 * scale)
         if isinstance(spread, (int, float)) and spread > 0:
             policy.spread_dist = float(spread) * pip_size  # break-even buffers cover this symbol's current spread
 

@@ -2,7 +2,7 @@
 
 HM Algo connects to MetaTrader 5, evaluates trading signals, applies account and execution checks, and serves a local dashboard. It also runs independent strategy tests and offline historical comparisons.
 
-**19 December 2026 · Demo evaluation**
+**21 December 2026 · Demo evaluation**
 Profitability remains unproven. The [24-symbol study](reports/hourly_selection/report.md) recorded **−7.61R** across 856 qualifying simulated trades after spread costs and **−25.70R** at twice the spread. Keep the system on a demo account.
 
 ## Start a demo session
@@ -23,17 +23,39 @@ Confirm the startup log says **DEMO** and check the account in MT5. Open [the da
 
 **Optional Gemini setup.** If you do not already have a local `.env`, copy [the example](.env.example) to `.env` in the repository root. Set `GEMINI_API_KEY` there and restart the engine. Keep credentials out of Git, logs and screenshots. Without a provider key, the text features can fall back to rule-based output.
 
+## Advanced Indian Options AI
+
+Open **India Lab → Option buying**. Orders remain manual. Set capital, risk per trade and a daily loss limit. **Live** requires a fresh, executable quote, validated results and an affordable lot. **Research** separates delayed observations from fresh ones. **My trades** tracks personal entries and exits separately from the paper results in **Performance**.
+
+The desk compares aggressive and confirmed CE and PE entries across six horizons. Three exit methods produce 72 primary combinations, alongside 96 single-lot comparisons. Forecasts use historical outcomes, volatility, market regime and available order book and institutional context. Probabilities can stay blank until enough independent observations exist.
+
+Free snapshots are the default. See the [setup and evidence guide](docs/india-option-desk.md) for optional Upstox, Dhan, Groww, read-only position sync and Telegram controls. Alerts cannot close a broker position. Keep credentials and the local journal private.
+
+Run these checks from the repository root with the project environment active. The first checks simulated paths. The second replays recorded quotes. Generated paths cannot qualify a strategy.
+
+```powershell
+python -B -m tools.research.option_matrix
+python -B -m tools.research.option_replay
+```
+
 ## What can place a trade?
 
 | Component | Scope | How to verify |
 | --- | --- | --- |
 | Main scanner | The [checked-in configuration](config/settings.json) allows USDCAD, uses H1 as its primary timeframe and disables practice mode. | Check scanner decisions and rejection reasons. A scan can finish without an order. |
 | Gold forward test | XAUUSD demo orders run independently of the scanner allowlist. | Look for `FT_GM12_XAUUSD` in broker comments and `FT_GM12` in logs. |
+| Gold Asia | Long only, with a scheduled exit at 10:00 broker time. The H1 strategy skips occupied symbols. | Look for `FT_GAS`. The 03:00 exit is a paper comparison. |
 | Bitcoin forward test | BTCUSD uses a session filter and independent demo orders. | Look for `FT_BM48_BTCUSD` and `FT_BM48`. |
 | GER40 forward test | Five-minute volume breakouts with hourly trend confirmation. | Look for `FT_GV5_GER40` in broker comments and `FT_GV5` in logs. |
 | Offline research | The research scripts replay historical bars across a wider universe. | Count simulated results separately from MT5 fills and floating P&L. |
 
 The scanner evaluates market context, multi-timeframe signals and calibrated probabilities before risk and execution checks. Forward tests use their own entry and exit rules with [shared sizing and order checks](jarvis/forward_tests/base.py). A forward-test fill does not establish that the main scanner generated a trade.
+
+### Gold Asia profit protection
+
+The standard demo lock for `FT_GAS` buys uses the smaller of the initial stop distance and 0.42% of entry as its activation distance. For one minimum lot, the monitor then requests a stop at least 30% of that distance above entry and trails 70% behind the observed peak when executable. The original risk budget stays unchanged. Polling, gaps and rejected stop requests can affect fills. An exit never triggers an automatic short.
+
+Run `python -B -m tools.research.gold_asia_protection` with a connected demo terminal and GOLD.i# history. In a 65-session comparison using the December 21 stop width, the earlier lock reduced the aggregate loss from 299.08 to 224.02 price points. Both simulations lost money. This uses minute bars with estimated entry spreads, excludes fees and slippage, and checks the previous stop before raising it from the bar high. The separate December 21 tick replay varies the polling offset. Neither replay represents actual broker fills.
 
 In **Signals → Scanner**, an empty list shows the latest decision, timestamp and available rejection reason. If filters hide setups, use **Show all**. The [gate review](reports/scanner_gate_review_20261219.csv) records the earlier validation snapshot. The [H1 comparison](reports/h1_comparison_20261219.csv) uses a separate momentum benchmark.
 

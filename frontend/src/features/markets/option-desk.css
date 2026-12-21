@@ -1,0 +1,63 @@
+.opdesk {
+  margin: 1rem 0;
+  overflow-wrap: anywhere;
+}
+.opdesk form,
+.odbar,
+.opdesk nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0.8rem 0;
+}
+.opdesk details {
+  padding: 0.75rem 0;
+  border-top: 1px solid #8092ac44;
+}
+.opdesk summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.opdesk label {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  font-size: 0.85rem;
+}
+.opdesk input,
+.opdesk select {
+  max-width: 140px;
+  background: var(--panel, #162234);
+  color: inherit;
+  border: 1px solid #8092ac88;
+  border-radius: 6px;
+  padding: 0.4rem;
+}
+.odempty {
+  border: 1px dashed #708ba6;
+  padding: 1rem;
+  border-radius: 10px;
+}
+.odbar {
+  font-size: 0.85rem;
+}
+.opdesk article dd {
+  max-width: 65%;
+  white-space: normal;
+}
+.opdesk article header {
+  flex-wrap: wrap;
+}
+.opdesk article p {
+  line-height: 1.45;
+}
+@media (max-width: 540px) {
+  .opdesk .in-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .opdesk label {
+    justify-content: space-between;
+    width: 100%;
+  }
+}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { usePoll } from "../../lib/hooks";
 import { Card, Empty, Loading } from "../../components/ui";
 import "./india-lab.css";
+import { OptionDesk } from "./OptionDesk";
 
 const sections = ["Today’s picks", "Live intraday", "Option buying", "All strategies", "AI news", "Research lab", "Performance"];
 type Leg = {key:string; side:string; qty:number; iv?:number; delta?:number};
@@ -61,7 +62,7 @@ function Ideas({rows}:{rows:Idea[]}) {
 }
 
 export function IndiaLab(){
-  const [tab,setTab]=useState(0);
+  const [tab,setTab]=useState(()=>new URLSearchParams(window.location.search).get("view")==="options"?2:0);
   const poll=usePoll<Lab>("/api/markets/india-lab",5000);
   const [,setClock]=useState(0);
   useEffect(()=>{
@@ -84,7 +85,8 @@ export function IndiaLab(){
     {!!d.errors?.length && <details className="in-warn"><summary>{d.errors.length} data warnings · coverage may be incomplete</summary>{[...new Set(d.errors)].map(e=><p key={e}>{e}</p>)}</details>}
     <nav aria-label="Indian research views">{sections.map((t,i)=><button className={"chip "+(i===tab?"on":"")} key={t} aria-pressed={i===tab} onClick={()=>setTab(i)}>{t}</button>)}</nav>
     {tab===0 && <Card title={d.morning?.length?"Morning shortlist":"Latest watchlist"} sub="Ranked on relative momentum, volume and volatility. Wait for intraday confirmation."><Ideas rows={d.morning?.length?d.morning:d.picks||[]}/></Card>}
-    {tab>0 && tab<4 && <Card title={sections[tab]} sub="Paper only until fresh executable quotes and independent evidence pass all checks."><Ideas rows={rows}/></Card>}
+    <div hidden={tab!==2}><OptionDesk /></div>
+    {(tab===1||tab===3) && <Card title={sections[tab]} sub="Paper only until fresh executable quotes and independent evidence pass all checks."><Ideas rows={rows}/></Card>}
     {(tab===2 || tab===3) && !!d.comparison?.options?.length && <Card title="Exchange and TradingView checks" sub={"Report generated "+stamp(d.comparison.finished)+" · Saved snapshots only"}>
       <p>Last trades are reference premiums. Bid and ask require an order book. Greek estimates can differ with the underlying price, volatility and valuation time.</p>
       {d.comparison.options.map(o=><details key={o.symbol} open={o.symbol==="SENSEX"}>

@@ -9,7 +9,7 @@ export interface Resource<T> {
 }
 
 /** GET a JSON endpoint and optionally re-poll it. Polling pauses while the browser tab is hidden. */
-export function usePoll<T>(path: string | null, intervalMs = 0): Resource<T> {
+export function usePoll<T>(path: string | null, intervalMs = 0, background = false): Resource<T> {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!!path);
@@ -22,7 +22,7 @@ export function usePoll<T>(path: string | null, intervalMs = 0): Resource<T> {
     let timer: number | undefined;
     const ctl = new AbortController();
     const run = async () => {
-      if (document.hidden && intervalMs) {
+      if (document.hidden && intervalMs && !background) {
         timer = window.setTimeout(run, intervalMs);
         return;
       }
@@ -42,7 +42,7 @@ export function usePoll<T>(path: string | null, intervalMs = 0): Resource<T> {
     setLoading(true);
     run();
     const onVis = () => {
-      if (!document.hidden && intervalMs) {
+      if (!document.hidden && intervalMs && !background) {
         window.clearTimeout(timer);
         run();
       }
@@ -54,7 +54,7 @@ export function usePoll<T>(path: string | null, intervalMs = 0): Resource<T> {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [path, intervalMs, tick]);
+  }, [path, intervalMs, tick, background]);
 
   return { data, error, loading, reload };
 }

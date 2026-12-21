@@ -13,9 +13,9 @@ overlay on the same entry/exit. Independent 2011-2026 real-M5 replication: +4.68
 -7.7% to -2.1%. Wider stops retain more edge; the account size is what binds. See
 reports/GOLD_ASIA_DEPLOYMENT_2026-12-01.md.
 
-The module never moves the real stop. The position monitor does: from +1R it locks 0.3R and trails 0.7R behind the
-peak (operator choice 2026-12-15; 2012-2026 replay +76.9% vs +76.5% for holding to 10:00). The tighter lock of
-2026-12-14 and the added 2.5R target are off (reports/GOLD_LOCK_SOL_PREREG_2026-12-15.md).
+The position monitor manages demo profit protection. Its standard institutional lock uses
+the smaller of initial risk distance and 0.42% of entry for FT_GAS buys. The starting stop,
+account risk and time-based shadow journal remain independent of this experiment.
 
 1. SHADOW: entry at the live ask on the first fresh tick in [01:00, 01:30) broker, exit at the live bid at 10:00
    broker (or the stop, or the first fresh tick after a missed exit). Rows go to

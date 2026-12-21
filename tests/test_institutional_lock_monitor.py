@@ -10,6 +10,39 @@ from jarvis.execution.position_monitor import JARVIS_MAGIC_NUMBER
 pytestmark = pytest.mark.usefixtures("managed_gold_exit")
 
 
+@pytest.mark.parametrize("mode,tag,price,expected", [
+    ("demo", "FT_GAS", 3676.40, None),
+    ("demo", "FT_GAS", 3689.93, 3679.17),
+    ("demo", "FT_GM12_XAUUSD", 3689.93, None),
+    ("live", "FT_GAS", 3689.93, None),
+])
+def test_gold_asia_wide_stop(monkeypatch, mode, tag, price, expected):
+    from types import SimpleNamespace
+    from jarvis.forward_tests import modes
+    from jarvis.config.settings import SETTINGS
+    monkeypatch.setattr(modes, "_ENGINE", SimpleNamespace(mode=mode))
+    monkeypatch.setattr(SETTINGS.trading, "exit_mode", "institutional_lock")
+    mon, client = _monitor({"sl": 3629.18, "volume_initial": 0.01})
+    client.get_symbol_trading_spec.return_value = {"volume_min": 0.01, "volume_step": 0.01}
+    ctx, _ = mon._ctx_cache["XAUUSD"]
+    ctx.current_price, ctx.bid, ctx.ask = price, price, price + .24
+    mon._get_context = lambda *a, **k: ctx
+    mon._fold_bar_extremes = lambda *a, **k: None
+    pos = _buy(.01, price)
+    pos.symbol, pos.comment = "GOLD.i#", tag
+    pos.open_price, pos.sl, pos.tp, pos.profit = 3661.20, 3629.18, 0, price - 3661.20
+    mon._manage_single_position(pos)
+    assert mon._initial_sl[401] == 3629.18
+    assert mon._exit_policy[401].be_at_r == 1
+    client.close_position.assert_not_called()
+    stops = [c.kwargs.get("sl", c.args[1] if len(c.args) > 1 else None)
+             for c in client.modify_position.call_args_list]
+    if expected is None:
+        assert not stops
+    else:
+        assert stops and stops[-1] == pytest.approx(expected, abs=.02)
+
+
 def _buy(volume, price):
     # entry 2400, original stop 2390 -> 1R = 10
     return PositionSnapshot(ticket=401, symbol="XAUUSD", type="BUY", volume=volume, open_price=2400.0,

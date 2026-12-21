@@ -727,6 +727,11 @@ class JarvisRequestHandler(BaseHTTPRequestHandler):
                 self._get_path_in_legacy_page_redirects(path)
             elif path.startswith("/static/"):
                 self._get_static_prefix(path)
+            elif path == "/api/markets/option-desk":
+                if not self._is_local_request() or self.headers.get("Sec-Fetch-Site") == "cross-site":
+                    return self._send_json({"error":"Local journal only"}, status_code=403)
+                from jarvis.markets.option_worker import api
+                self._send_json(api())
             elif path.startswith("/api/markets/"):
                 self._get_markets_prefix(path, query)
             elif path == "/api/admin/users":
@@ -1781,7 +1786,16 @@ class JarvisRequestHandler(BaseHTTPRequestHandler):
                     self._send_json({"status": "UNAUTHORIZED", "error": "Authentication required"}, status_code=401)
                     return
 
-            if path == "/api/copilot/ask":
+            if path == "/api/action/option-desk":
+                if (not self._is_local_request() or self.headers.get_content_type() != "application/json"
+                        or self.headers.get("Sec-Fetch-Site") not in (None,"same-origin")):
+                    return self._send_json({"error":"Local journal only"}, status_code=403)
+                from jarvis.markets.option_worker import api
+                try:
+                    self._send_json(api(data))
+                except (ValueError, TypeError, KeyError, OverflowError):
+                    self._send_json({"error":"Check limits, fill details and signal validity"},status_code=400)
+            elif path == "/api/copilot/ask":
                 self._post_copilot_ask(data)
             elif path == "/api/system-alerts/ack":
                 self._post_system_alerts_ack(data)

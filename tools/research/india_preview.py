@@ -7,7 +7,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 
-from jarvis.markets.india_lab import dashboard, start
+from jarvis.markets.india_lab import dashboard
+from jarvis.markets.option_worker import api, start, PATH
 
 STATIC = Path(__file__).resolve().parents[2]/".scratch"/"india-standalone"
 PORT = 8512
@@ -18,11 +19,35 @@ class Reader(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def do_POST(self):
+        host=self.headers.get("Host")
+        if (host not in (f"localhost:{PORT}",f"127.0.0.1:{PORT}") or self.path!="/api/action/option-desk"
+                or self.headers.get("Origin")!="http://"+host or self.headers.get_content_type()!="application/json"):
+            return self.send_error(403)
+        try:
+            length=int(self.headers["Content-Length"])
+            if not 0<length<4096:
+                raise ValueError()
+            data=json.loads(self.rfile.read(length))
+            if not isinstance(data,dict):
+                raise ValueError()
+            body=json.dumps(api(data)).encode()
+            self.send_response(200)
+        except (ValueError,TypeError,KeyError,OverflowError):
+            self.send_response(400)
+            body=b'{"error":"Check limits, fill details and signal validity"}'
+        self.send_header("Content-Type","application/json")
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         if self.headers.get("Host") not in (f"localhost:{PORT}", f"127.0.0.1:{PORT}"):
             return self.send_error(403)
         path = urlsplit(self.path).path
-        if path == API:
+        if path == PATH:
+            body=json.dumps(api(),allow_nan=False).encode()
+            mime="application/json"
+        elif path == API:
             body = json.dumps(dashboard(),allow_nan=False).encode()
             mime = "application/json"
         elif path in ("/","/static/app/","/static/app/index.html"):
@@ -62,8 +87,8 @@ def main():
                     continue
                 check=time.monotonic()+15
                 try:
-                    with urlopen("http://127.0.0.1:8501"+API,timeout=2) as resp:
-                        if "prov" in json.load(resp):
+                    with urlopen("http://127.0.0.1:8501"+PATH,timeout=2) as resp:
+                        if "cards" in json.load(resp):
                             break
                 except (OSError,ValueError):
                     pass
