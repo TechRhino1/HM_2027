@@ -80,6 +80,7 @@
     "sol_h4_trend": true,
     "legacy_leads": false,
     "max_real_positions": 2,
+    "max_demo_positions": 4,
     "modes": {
       "index_dipbuy": "auto",
       "usdjpy_carry": "real",

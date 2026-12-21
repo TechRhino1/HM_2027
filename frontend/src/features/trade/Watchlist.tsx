@@ -4,6 +4,7 @@ import { price } from "../../lib/format";
 import { Badge, Card, Empty, ErrorNote, sideTone } from "../../components/ui";
 
 const CLASSES = ["ALL", "FOREX", "COMMODITY", "CRYPTO", "INDEX"];
+const traded = (s: {is_enabled:boolean; orders?:{real:boolean}}) => s.is_enabled || !!s.orders?.real;
 
 /** The one symbol list on the desk. Enabling/disabling symbols for the engine is in System › Symbols. */
 export function Watchlist() {
@@ -13,13 +14,14 @@ export function Watchlist() {
   const [enabledOnly, setEnabledOnly] = useState(true);
 
   const rows = useMemo(() => symbols
-    .filter((s) => (cls === "ALL" || s.asset_class === cls) && (!enabledOnly || s.is_enabled || s.symbol === symbol))
-    .filter((s) => !q || s.symbol.toLowerCase().includes(q.toLowerCase()))
+    .filter((s) => (cls === "ALL" || s.asset_class === cls) && (!enabledOnly || traded(s) || s.symbol === symbol))
+    .filter((s) => [s.symbol, s.canonical, s.canonical === "XAUUSD" ? "Gold GOLD.i#" : ""]
+      .some(name => name?.toLowerCase().includes(q.trim().toLowerCase())))
     .sort((a, b) => Number(b.is_enabled) - Number(a.is_enabled) || a.symbol.localeCompare(b.symbol)),
   [symbols, cls, q, enabledOnly, symbol]);
 
   return (
-    <Card title="Watchlist" sub={`${symbols.filter((s) => s.is_enabled).length} traded by the engine`} flush>
+    <Card title="Watchlist" sub={`${symbols.filter(traded).length} scanner and strategy symbols`} flush>
       <div className="stack" style={{ padding: 12, gap: 8, borderBottom: "1px solid var(--line)" }}>
         <input className="input" placeholder="Search symbol" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search symbol" />
         <div className="row wrap" style={{ gap: 6 }}>
@@ -38,7 +40,8 @@ export function Watchlist() {
               onKeyDown={(e) => e.key === "Enter" && setSymbol(s.symbol)}>
               <span className={`dot ${s.is_open ? "up" : ""}`} title={s.is_open ? "Market open" : "Market closed"} />
               <div className="grow">
-                <b>{s.symbol}</b>
+                <b>{s.canonical === "XAUUSD" ? "Gold · XAUUSD" : s.symbol}</b>
+                {!s.is_enabled && s.orders?.real && <div className="faint" title={s.orders.via.join(", ")}>Forward test</div>}
                 <div className="faint" style={{ fontSize: 11.5 }}>spread {s.spread_pips} · {s.decision === "EXECUTE" ? "ready" : s.decision.toLowerCase().replace("_", " ")}</div>
               </div>
               <div style={{ textAlign: "right" }}>

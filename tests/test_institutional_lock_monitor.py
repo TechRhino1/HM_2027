@@ -13,7 +13,10 @@ pytestmark = pytest.mark.usefixtures("managed_gold_exit")
 @pytest.mark.parametrize("mode,tag,price,expected", [
     ("demo", "FT_GAS", 3676.40, None),
     ("demo", "FT_GAS", 3689.93, 3679.17),
-    ("demo", "FT_GM12_XAUUSD", 3689.93, None),
+    ("demo", "FT_GM12_XAUUSD", 3676.40, None),
+    ("demo", "FT_GM12_XAUUSD", 3677.30, 3663.76),  # 8% breakeven buffer exceeds 5% floor
+    ("demo", "FT_GM12_XAUUSD", 3689.93, 3667.52),
+    ("live", "FT_GM12_XAUUSD", 3689.93, None),
     ("live", "FT_GAS", 3689.93, None),
 ])
 def test_gold_asia_wide_stop(monkeypatch, mode, tag, price, expected):

@@ -92,8 +92,9 @@ class _BarForwardTest(_LeadBase):
         state = Path("data/forward_tests") / f"{self.STATE}_{account.login}.txt"
         state.parent.mkdir(parents=True, exist_ok=True)
         epoch = int(bar.timestamp())
-        if state.exists() and epoch - int(state.read_text()) < self.HOLD_MIN * 60:
-            return f"{self.HOLD_MIN}-minute cooldown"
+        # Hold time governs exits. Once flat, each new completed bar is eligible.
+        if state.exists() and epoch <= int(state.read_text()):
+            return "signal bar already attempted"
         state.write_text(str(epoch))
         self._last_bar[sym] = bar
         result = self._enter(sym, side, tick["ask" if side > 0 else "bid"], risk, 2.)
@@ -106,10 +107,9 @@ class _BarForwardTest(_LeadBase):
             if retry:
                 self._retry_bar = bar
                 self._last_bar.pop(sym, None)
-            # A definitive rejection consumes at most the current signal bar.
-            delay = 0 if retry else int(pd.Timedelta(self.PERIOD).total_seconds())
-            state.write_text(str(epoch - self.HOLD_MIN * 60 + delay))
-            return "verifier timeout, rechecking once" if retry else "pre-send rejected"
+                state.write_text(str(epoch - 1))
+                return "verifier timeout, rechecking once"
+            return f"pre-send rejected: {result.get('reason') or 'reason unavailable'}"
         return f"entry {result.get('status', 'unconfirmed')}"
 
 

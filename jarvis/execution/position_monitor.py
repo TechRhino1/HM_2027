@@ -1682,6 +1682,16 @@ class PositionMonitorEngine:
                 _pol = replace(_pol, be_at_r=1.5, trail_r=1.0)
             self._exit_policy[pos.ticket] = _pol
         policy = self._exit_policy[pos.ticket]
+        # Minimum-lot H1 gold buys can give back an early move before the 1R lock.
+        # Use a local policy copy so the experiment cannot alter other tickets.
+        if (getattr(pos, "comment", "") == "FT_GM12_XAUUSD" and pos.type == "BUY"
+                and canon_sym == "XAUUSD" and pos.volume == 0.01
+                and not getattr(pos, "is_manual", False) and not self._is_manual_trade(pos)
+                and policy.trail_mode == "institutional" and policy.be_at_r == 1.0
+                and policy.trail_r == 0.7 and policy.lock_floor_r == 0.3):
+            from jarvis.forward_tests.modes import is_demo
+            if is_demo():
+                policy = replace(policy, be_at_r=0.5, lock_floor_r=0.05, lock_partial_pct=0.0)
         # Gold Asia sizes its disaster stop by account equity. A larger balance
         # must not keep pushing the profit trigger further from the entry.
         # Derive from the frozen policy each tick so a mode change cannot leak

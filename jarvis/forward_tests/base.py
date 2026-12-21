@@ -83,8 +83,8 @@ def gated_forward_entry(orch, sym: str, order: str, lots: float, stop: float, tp
             trace.reject("STALE_SIGNAL", stale)
             _dj.record_attempt(trace, status="BLOCKED", lots=lots)
         logger.info("%s %s skipped: %s", comment, order, stale)
-        return {"status": "BLOCKED", "reason": stale}
-    cap = int(getattr(SETTINGS.forward_tests, "max_real_positions", 0) or 0)
+        return {"status": "BLOCKED", "reason": stale, "pre_send_rejected": True}
+    cap = SETTINGS.forward_tests.position_limit(orch.mode)
     if cap > 0:
         mine = [p for p in (client.get_open_positions() or []) if str(getattr(p, "comment", "") or "").startswith("FT_")]
         if len(mine) >= cap:
@@ -94,7 +94,7 @@ def gated_forward_entry(orch, sym: str, order: str, lots: float, stop: float, tp
                 trace.reject("MAX_REAL_POSITIONS", reason)
                 _dj.record_attempt(trace, status="BLOCKED", lots=lots)
             logger.info("%s %s skipped: %s", comment, order, reason)
-            return {"status": "BLOCKED", "reason": reason}
+            return {"status": "BLOCKED", "reason": reason, "pre_send_rejected": True}
     if not SETTINGS.forward_tests.gated:  # explicit opt-out only
         return client.send_market_order(sym, order, lots, sl_price=stop, tp_price=tp,
                                         comment=comment, reference_price=ref)
@@ -105,7 +105,8 @@ def gated_forward_entry(orch, sym: str, order: str, lots: float, stop: float, tp
         # [] after a failed read is not "flat": the duplicate and cap guards would pass on it.
         trace.reject("POSITIONS_UNREAD", "broker positions could not be read")
         _dj.record_attempt(trace, status="BLOCKED", lots=lots)
-        return {"status": "BLOCKED", "reason": "POSITIONS_UNREAD: broker positions could not be read"}
+        return {"status": "BLOCKED", "reason": "POSITIONS_UNREAD: broker positions could not be read",
+                "pre_send_rejected": True}
     from jarvis.execution.execution_engine import WEEKEND_ENTRY_CUTOFF_MIN
     from jarvis.market.sessions import SessionEngine
     to_close = SessionEngine.minutes_to_week_close(sym)
@@ -113,7 +114,7 @@ def gated_forward_entry(orch, sym: str, order: str, lots: float, stop: float, tp
         reason = f"WEEKEND_ENTRY_CUTOFF: {to_close:.0f} min to the week close (cut-off {WEEKEND_ENTRY_CUTOFF_MIN:.0f})"
         trace.reject("WEEKEND_ENTRY_CUTOFF", reason)
         _dj.record_attempt(trace, status="BLOCKED", lots=lots)
-        return {"status": "BLOCKED", "reason": reason}
+        return {"status": "BLOCKED", "reason": reason, "pre_send_rejected": True}
     spec = client.get_symbol_trading_spec(sym) or {}
     need = client.calc_margin(sym, order, float(lots), float(ref)) if hasattr(client, "calc_margin") else None
     auth = orch.risk_engine.authorize_forward_test(sym, order, ref, stop, lots, acct, positions,
@@ -122,11 +123,12 @@ def gated_forward_entry(orch, sym: str, order: str, lots: float, stop: float, tp
     if not auth.get("authorized"):
         _dj.record_attempt(trace, status="BLOCKED", lots=lots)
         logger.info("%s %s blocked by hard risk gates: %s", comment, order, auth.get("reasons"))
-        return {"status": "BLOCKED", "reason": "; ".join(auth.get("reasons") or [])}
+        return {"status": "BLOCKED", "reason": "; ".join(auth.get("reasons") or []),
+                "pre_send_rejected": True}
     if getattr(getattr(orch, "state_manager", None), "is_safe_mode", False):
         trace.reject("SAFE_MODE", "safe mode active")
         _dj.record_attempt(trace, status="BLOCKED", lots=lots)
-        return {"status": "BLOCKED", "reason": "Safe mode active"}
+        return {"status": "BLOCKED", "reason": "Safe mode active", "pre_send_rejected": True}
     from types import SimpleNamespace
     # Minimal order intent for the verifier; the forward test keeps its own geometry
     # (tp=0 runners included), so the order is sent as-is, not via the main engine's TP rewrite.

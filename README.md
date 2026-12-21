@@ -90,7 +90,7 @@ In **Signals → Scanner**, an empty list shows the latest decision, timestamp a
 
 The [demo strategy](jarvis/forward_tests/gold_momentum.py) checks the first 45 seconds of each weekday M5 bar from 07:00 up to 11:00 UTC (12:30–16:30 IST). A long signal requires the previous close above the prior 12 highs and a rising close over six completed hourly intervals. Shorts reverse both conditions. Tick volume must exceed the median of the last 36 completed bars.
 
-The stop is twice the 20-bar mean true range. The target is 2R. Both the completed bar and current quote must have spreads within 20% of the stop distance. The engine checks for a demo account, fresh data, existing exposure and risk limits. It reserves a 30-minute cooldown before submission and attempts a time exit 30 minutes from the entry bar open.
+The stop is twice the 20-bar mean true range. The target is 2R. Both the completed bar and current quote must have spreads within 20% of the stop distance. The engine checks for a demo account, fresh data, existing exposure and risk limits. It attempts a time exit 30 minutes from the entry bar open. After an early exit, the next completed M5 bar can qualify.
 
 ## H1 momentum rules
 
@@ -105,7 +105,7 @@ Both strategies compare the latest completed hourly close with a previous close.
 
 The BTCUSD session starts at 12:00 UTC and ends before 18:00 UTC. The eight-hour holding period must finish before 17:00 New York time, which narrows the eligible hours shown above. The strategy can evaluate weekend bars when the broker is open.
 
-Entry checks run during the first three minutes of an eligible hour. They require a confirmed demo account, fresh broker data, an acceptable prior and current spread, and no existing position on the symbol. A local cooldown is reserved before order submission, so even an unsuccessful submission can delay another attempt. Check the strategy log and broker result before counting a fill.
+Entry checks run during the first three minutes of an eligible hour. They require a confirmed demo account, fresh broker data, an acceptable prior and current spread, and no existing position on the symbol. Gold H1, BTCUSD H1 and GER40 M5 record the signal bar before submission to prevent duplicates across restarts. A confirmed verifier timeout allows one fresh check within the entry window. Once flat, each strategy can evaluate the next completed bar.
 
 ## Research and monitoring
 

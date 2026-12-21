@@ -336,6 +336,12 @@ class ForwardTestSettings:
     # 1 since 2026-12-02: at $449 the minimum lots of the sleeves together imply -50% years
     # (reports/STYLE_REDESIGN_RESULTS_2026-12-02.md). Shadow journals are unaffected.
     max_real_positions: int = 1
+    max_demo_positions: int = 0
+
+    def position_limit(self, mode: str) -> int:
+        if mode == "demo" and self.max_demo_positions > 0:
+            return self.max_demo_positions
+        return self.max_real_positions
     # Per-module run mode, {module: off|shadow|real|auto} (jarvis/forward_tests/modes.py). A module not
     # listed keeps its legacy switches above (<module> on/off, <module>_real). "auto" runs as shadow
     # until the Phase D allocator exists.

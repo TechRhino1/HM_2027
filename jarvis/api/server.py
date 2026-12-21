@@ -1480,7 +1480,7 @@ class JarvisRequestHandler(BaseHTTPRequestHandler):
             latest_decisions = getattr(self.state_manager, "latest_decisions", {}) or {}
 
             from jarvis.forward_tests.modes import order_status
-            _orders = order_status()
+            _orders = order_status(mode=self._account_mode())
             _session = SessionEngine.get_current_session().current_session
             symbols_data = []
             for sym_name, spec in _REGISTRY.items():
@@ -2625,7 +2625,7 @@ class JarvisRequestHandler(BaseHTTPRequestHandler):
                 "valid_modes": list(_modes.VALID_MODES),
                 "allocator_validated": _alloc.VALIDATED,
                 "auto_live": _modes.auto_live(),
-                "max_real_positions": int(getattr(SETTINGS.forward_tests, "max_real_positions", 0) or 0),
+                "max_real_positions": SETTINGS.forward_tests.position_limit(self._account_mode()),
                 "settings_versions": [{"version": v, "active": v == reg.get("active"),
                                        **{k: i.get(k) for k in ("created", "reason", "author", "status")}}
                                       for v, i in hist],

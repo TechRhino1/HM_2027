@@ -236,13 +236,19 @@ def _module_symbols() -> Dict[str, Tuple[tuple, frozenset]]:
             "index_ibs": (index_ibs.SYMBOLS, index_ibs.SHADOW_ONLY), "index_dipbuy": (index_dipbuy.SYMBOLS, frozenset())}
 
 
-def order_status(state_dir: str = STATE_DIR):
+def order_status(state_dir: str = STATE_DIR, *, mode: str = ""):
     """Returns f(canonical, enabled) -> {"real", "via", "why"}: can real orders be sent on this symbol right
     now, through which routes, and for every route that cannot, the reason. For the Symbol universe table."""
     from jarvis.config.settings import SETTINGS
     from jarvis.data.symbol_registry import is_registered, resolve
     dispatch = bool(getattr(SETTINGS.trading, "engine_dispatch", True))
     by_sym: Dict[str, List[Tuple[str, bool, str]]] = {}
+    if mode == "demo" and mode in SETTINGS.trading.forward_test_modes and SETTINGS.forward_tests.gated:
+        from .gold_momentum import GoldMomentum, BitcoinMomentum, Ger40Breakout
+        for strategy in (GoldMomentum, BitcoinMomentum, Ger40Breakout):
+            by_sym.setdefault(strategy.SYMBOLS[0], []).append((strategy.STRATEGY, True, ""))
+        if SETTINGS.forward_tests.sol_h4_trend:
+            by_sym.setdefault("SOLUSD", []).append(("SOLUSD H4 trend", True, ""))
     try:
         for m, (syms, never) in _module_symbols().items():
             ok, why = real_allowed(m, state_dir, latch=False)
