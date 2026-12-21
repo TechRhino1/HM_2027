@@ -27,7 +27,8 @@ const toneColor = (t: PriceLevel["tone"]) => css(t === "accent" ? "--accent" : t
 const two = (n: number) => String(n).padStart(2, "0");
 const clock = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`);
 
-export function CandleChart({ candles, levels, markers, digits, tips, lines, resetKey, tfSec, onPick, initialBars }: {
+export function CandleChart({ candles, levels, markers, digits, tips, lines, resetKey, tfSec, onPick, initialBars, indiaTime }: {
+  indiaTime?: boolean;
   candles: Candle[]; levels: PriceLevel[]; markers?: SeriesMarker<Time>[]; digits?: number;
   /** Hover text per bar time (epoch s), e.g. a pattern marker's historical stats. */
   tips?: Map<number, string>;
@@ -67,7 +68,16 @@ export function CandleChart({ candles, levels, markers, digits, tips, lines, res
 
   useEffect(() => {
     if (!box.current) return;
-    const c = createChart(box.current, baseOptions());
+    const options = () => {
+      const base = baseOptions();
+      if (!indiaTime) return base;
+      const format = (t: Time) => new Date(Number(t)*1000).toLocaleTimeString("en-GB", {
+        timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",second:tfSec && tfSec<60?"2-digit":undefined,
+      });
+      return {...base, localization:{timeFormatter:format},
+        timeScale:{...base.timeScale,secondsVisible:!!tfSec && tfSec<60,tickMarkFormatter:format}};
+    };
+    const c = createChart(box.current, options());
     const up = css("--up"), down = css("--down");
     series.current = c.addCandlestickSeries({ upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, borderVisible: false });
     vol.current = c.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, color: css("--surface-3") });
@@ -98,7 +108,7 @@ export function CandleChart({ candles, levels, markers, digits, tips, lines, res
       const s = last && tf ? Math.round(last.time + tf - Date.now() / 1000) : 0;
       if (left.current) left.current.textContent = tf && s > 0 && s <= tf ? `bar closes in ${clock(s)}` : "";
     }, 1000);
-    const obs = new MutationObserver(() => c.applyOptions(baseOptions()));
+    const obs = new MutationObserver(() => c.applyOptions(options()));
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     return () => {
       window.clearInterval(timer);

@@ -727,6 +727,14 @@ class JarvisRequestHandler(BaseHTTPRequestHandler):
                 self._get_path_in_legacy_page_redirects(path)
             elif path.startswith("/static/"):
                 self._get_static_prefix(path)
+            elif path == "/api/markets/index-chart":
+                if not self._is_local_request() or self.headers.get("Sec-Fetch-Site") == "cross-site":
+                    return self._send_json({"error":"Local chart only"}, status_code=403)
+                from jarvis.markets.index_chart import chart
+                try:
+                    self._send_json(chart(query))
+                except ValueError:
+                    self._send_json({"error":"Invalid index or interval"}, status_code=400)
             elif path == "/api/markets/option-desk":
                 if not self._is_local_request() or self.headers.get("Sec-Fetch-Site") == "cross-site":
                     return self._send_json({"error":"Local journal only"}, status_code=403)

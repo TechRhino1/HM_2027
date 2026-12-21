@@ -102,7 +102,11 @@ def quotes(name, items):
     }
 
 
-def refresh(root, rows):
+_last_background_quote = 0.0
+
+
+def refresh(root, rows, *, dedicated=False):
+    global _last_background_quote
     from .option_instruments import catalogue
 
     status = {}
@@ -112,6 +116,16 @@ def refresh(root, rows):
         if not os.getenv("HM_" + name.upper() + "_TOKEN"):
             status[name] = "Not connected"
             continue
+        if name == "Upstox":
+            # Dedicated index polling uses up to 1,200 calls per 30 min.
+            # Limit the rotating pool to 600 more (2,000 total allowed).
+            if dedicated:
+                status[name] = "Separate index feed"
+                continue
+            if time.monotonic() - _last_background_quote < 3:
+                status[name] = "Waiting for next batch"
+                continue
+            _last_background_quote = time.monotonic()
         day = clock(time.time()).date().isoformat()
         try:
             mapping = (

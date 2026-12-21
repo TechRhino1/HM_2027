@@ -15,6 +15,7 @@ import { addLeg, Leg } from "./logic";
 import { inr, Payoff } from "./Payoff";
 import type { Advice, Analytics, Strategy } from "./types";
 import { CandleChart, Candle } from "../../components/Chart";
+import { IndexChart } from "./IndexChart";
 import { DEFAULT_LAYERS, LayerBar, Layers, LevelList, useChartIntel } from "../../components/ChartIntel";
 import { Builder, Chain, CondorTest, ExpiryDesk, Flows, Scanner, Structure, TrackRecord, Volatility } from "./FnoPanels";
 
@@ -81,7 +82,12 @@ export function Fno() {
         </div>
       </Card>
 
-      <UnderlyingChart symbol={symbol} />
+      {(symbol==="NIFTY" || symbol==="SENSEX") && <Card title="Intraday · Index and options" sub="Upstox · Current session">
+        <IndexChart key={symbol} symbol={symbol} />
+      </Card>}
+      {symbol==="NIFTY" || symbol==="SENSEX" ?
+        <details><summary>Historical 15m chart and open interest levels</summary><UnderlyingChart symbol={symbol}/></details>
+        : <UnderlyingChart symbol={symbol} />}
 
       <ErrorNote error={adv.error} onRetry={adv.reload} />
       {adv.data?.status === "UNAVAILABLE" && (

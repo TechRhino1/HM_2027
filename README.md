@@ -38,6 +38,33 @@ python -B -m tools.research.option_matrix
 python -B -m tools.research.option_replay
 ```
 
+### NIFTY 50 and SENSEX forward tests
+
+In **India Lab → Option buying**, select **Compare 27 paper strategies** or open **Performance**. Choose a timeframe and exit to compare three entry rules side by side. Expand **CE / PE breakdown** for wins and net results by index and option side.
+
+| Setting | Choices |
+| --- | --- |
+| Entry | Trend acceleration, pullback recovery, or a regime switch that chooses between them and skips high volatility |
+| Holding period | 5, 15 or 30 minutes |
+| Exit | First target, trailing stop or adaptive exit |
+
+Each of the 27 simulations starts with **₹3,00,000** and reserves one lot at a time across both indices. Planned risk is ₹1,500 per trade with a ₹3,000 daily loss budget. Price jumps can exceed a planned stop. The confirmed 15-minute benchmark and personal trade settings remain separate. The simulations may share trades, so never add their returns together.
+
+The dashboard shows verified net returns, fees, drawdown, directional accuracy and win rate. The stress test deducts another fill spread and 0.1% of exit value. A missing outcome stops allocations for that simulation for the day. Review requires at least 60 verified trades over the latest 30 active sessions with no unresolved outcomes, positive cumulative net and stressed returns, and positive stressed returns in each ten-session block. Passing the screen only flags a strategy for independent review. It cannot trigger a buy or place an order.
+
+### Quotes, charts and evidence
+
+With Upstox configured locally, the index views show CE and PE books, selectable chart intervals and individual option contracts. The personal selector withholds an entry when directions conflict. Buffered quotes preserve intermediate paper stops during short recorder delays. A valid quote on a watched leg can still update an exit when its opposite leg is unavailable. Only fresh paired books can start new index experiments.
+
+**No strategy has established consistent profitability.** The December 21 replay encountered an incomplete quote path in all 27 simulations. The separate candle studies reuse historical sessions and do not count as fresh forward results.
+
+- [Forward testing rules and research sources](reports/index_forward_protocol_20261221.md) · [27-case replay](reports/index_experiment_replay_20261221.csv)
+- [Loss and data-gap investigation](reports/index_options_review_20261221.md) · [Options audit](reports/india_options_audit_20261221.md)
+- [60 historical comparisons](reports/index_options_matrix_20261221.md) · [36 dynamic variations](reports/dynamic_options_20261221.csv)
+- [Gold SELL reversal study](reports/gold_sell_reversal_20261221.md)
+
+Run `python -B -m jarvis.markets.index_decision` to inspect the benchmark using an existing local journal. Historical replay and candle studies require the original private journal or candle cache. These files and broker credentials stay local.
+
 ## What can place a trade?
 
 | Component | Scope | How to verify |

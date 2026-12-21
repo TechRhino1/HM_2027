@@ -17,9 +17,13 @@ from .option_lab import (
     uid,
     charges,
     valid,
+    session_current,
+    session_window,
     size,
 )
 from .option_brokers import BASE
+from .index_decision import INDEX, personal_choice, paper_report
+from .index_experiments import snapshot as experiment_snapshot
 
 
 def number(n):
@@ -177,7 +181,9 @@ def actionable(db, r, now):
         or "net" in r
     ):
         return False
-    if not get(db, "market", False) or get(db, "paused", False):
+    if not session_current(db, now) or get(db, "paused", False) or r.get("lots", 0) < 1:
+        return False
+    if r.get("symbol") in INDEX and personal_choice(db, now)[0] != r["id"]:
         return False
     q = read(db, "SELECT body FROM ticks WHERE k=? ORDER BY ts DESC LIMIT 1", (r["k"],))
     if not q or not valid(q[0], now, r["age"]):
@@ -213,6 +219,18 @@ def overview(db, now):
         AND (json_extract(body,'$.selected')=1 OR json_extract(body,'$.policy')='adaptive')
         ORDER BY start DESC LIMIT 120""",
     )
+    # The global history window can fill with stock trials in one scan.
+    # Include current index plans even if they fall outside that window.
+    pinned = read(
+        db,
+        """SELECT body FROM trials WHERE state IN ('pending','open')
+        AND (k GLOB 'NSE:NIFTY:*' OR k GLOB 'BSE:SENSEX:*')
+        AND start BETWEEN ? AND ? AND json_extract(body,'$.mode')='forward'
+        AND (json_extract(body,'$.selected')=1 OR json_extract(body,'$.policy')='adaptive')
+        ORDER BY start DESC""",
+        (now - 60, now),
+    )
+    cards = list({r["id"]: r for r in pinned + cards}.values())
     for r in cards:
         r["available"] = actionable(db, r, now)
         if r["available"]:
@@ -240,13 +258,29 @@ def overview(db, now):
         {**json.loads(row[1]), "seq": row[0]}
         for row in db.execute("SELECT seq,body FROM alerts ORDER BY seq DESC LIMIT 60")
     ]
+    choice, reason = personal_choice(db, now)
+    if choice and not any(r["available"] and r["id"] == choice for r in cards):
+        reason = "Quote, risk or entry check failed"
+    health = get(db, "health", {})
+    feed = get(db, "index_feed", {})
+    if not session_current(db, now):
+        status = "Closed" if not session_window(now) or health.get("session") == "Closed" else "Session unverified"
+        health.update(session=status, fresh=0, books=0, symbol="")
+        feed = dict(status=status, books={})
+        reason = status
+    elif not 0 <= now - feed.get("at", 0) <= 10:
+        feed = dict(status="Waiting for fresh books", books={})
     return dict(
         settings=settings,
+        index_wait=reason,
+        index_paper=get(db, "index_paper", {}),
+        index_experiments=experiment_snapshot(db),
         cards=cards,
         accounts=accounts,
         fills=fills,
         trades=records,
-        health=get(db, "health", {}),
+        health=health,
+        index_feed=feed,
         usage=exposure(db, now),
         performance=get(db, "performance", {}),
         forecasts=get(db, "forecast_metrics", {}),
@@ -258,6 +292,8 @@ def overview(db, now):
 
 def performance(db):
     from collections import defaultdict
+
+    paper = paper_report(db, time.time())
 
     groups = defaultdict(list)
     for r in read(db, "SELECT body FROM trials WHERE state='closed' ORDER BY deadline"):
@@ -283,10 +319,7 @@ def performance(db):
     ):
         r = json.loads(body)
         forecasts[r["mode"] + "/" + family].append(r)
-    put(
-        db,
-        "forecast_metrics",
-        {
+    scores = {
             name: dict(
                 n=len(rows),
                 scores=metrics(rows),
@@ -294,8 +327,10 @@ def performance(db):
                 premium=sum(r["labels"]["premium"] for r in rows) / len(rows),
             )
             for name, rows in forecasts.items()
-        },
-    )
+        }
+    # Do all expensive reads and calculations before acquiring the write lock.
+    put(db, "index_paper", paper)
+    put(db, "forecast_metrics", scores)
     put(db, "performance", summary)
 
 
@@ -320,7 +355,8 @@ def telegram(db, now):
         and owner.isdigit()
         and os.getenv("HM_INDIA_TELEGRAM_TOKEN")
     ):
-        put(db, "telegram", "Off")
+        if get(db, "telegram") != "Off":
+            put(db, "telegram", "Off")
         return
     db.execute("UPDATE alerts SET sent=1 WHERE sent=0 AND ts<?", (now - 60,))
     db.commit()

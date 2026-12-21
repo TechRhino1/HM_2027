@@ -17,7 +17,7 @@ from .option_forecast import features, score
 HORIZONS = (5, 15, 30, 60, 180, "close")
 EXITS = ("adaptive", "fixed", "underlying")
 SINGLES = ("book", "trail", "breakeven", "hold")
-VERSION = "cepe-1"
+VERSION = "cepe-2"
 MAX_AGE = 10
 
 
@@ -29,6 +29,8 @@ def connect(root):
     root.mkdir(exist_ok=True, parents=True)
     db = sqlite3.connect(root / "options-v1.sqlite", timeout=8)
     db.row_factory = sqlite3.Row
+    if db.execute("PRAGMA user_version").fetchone()[0] == 2:
+        return db
     db.executescript("""
         PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS ticks(k TEXT, ts REAL, received REAL, body TEXT, PRIMARY KEY(k,ts));
@@ -36,6 +38,7 @@ def connect(root):
         CREATE TABLE IF NOT EXISTS trials(id TEXT PRIMARY KEY, k TEXT, family TEXT, state TEXT,
             start REAL, deadline REAL, body TEXT);
         CREATE INDEX IF NOT EXISTS active ON trials(state,k);
+        CREATE INDEX IF NOT EXISTS recent_trials ON trials(start DESC);
         CREATE INDEX IF NOT EXISTS results ON trials(family,state);
         CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, body TEXT);
         CREATE TABLE IF NOT EXISTS alerts(seq INTEGER PRIMARY KEY, id TEXT UNIQUE, ts REAL,
@@ -47,7 +50,8 @@ def connect(root):
         CREATE TABLE IF NOT EXISTS forecasts(id TEXT PRIMARY KEY, k TEXT, family TEXT, deadline REAL,
             state TEXT, body TEXT);
         CREATE INDEX IF NOT EXISTS forecast_due ON forecasts(state,deadline);
-        PRAGMA user_version=1;
+        CREATE INDEX IF NOT EXISTS forecast_samples ON forecasts(family,state,deadline DESC);
+        PRAGMA user_version=2;
     """)
     return db
 
@@ -72,6 +76,18 @@ def clock(t):
     return datetime.fromtimestamp(t, IST)
 
 
+def session_window(now):
+    """HM's conservative intraday recording window. Entry cutoff is earlier."""
+    t = clock(now)
+    return t.weekday() < 5 and (9, 15) <= (t.hour, t.minute) < (15, 30)
+
+
+def session_current(db, now):
+    checked = get(db, "session_checked", 0)
+    return bool(session_window(now) and get(db, "market", False)
+                and 0 <= now - checked < 90)
+
+
 def valid(q, now, age=10):
     return (
         q["kind"] == "live"
@@ -85,19 +101,22 @@ def valid(q, now, age=10):
     )
 
 
-def snapshot(chain, now, index=True, watch=()):
+def snapshot(chain, now, index=True, watch=(), *, broker_lookup=False):
     """Only listed contracts with known quantities. Keep watched strikes after ATM moves."""
     symbol, exp, lot = chain["symbol"], chain["expiry"], chain["lot_size"]
     prov, spot = chain["prov"], chain["spot"]
-    ts = prov.get("as_of")
+    ts = prov.get("as_of") or 0
+    # An undated BSE book can identify contracts for a timestamped broker
+    # lookup. Zero is invalid for ingest and must never become receipt time.
+    lookup_only = broker_lookup and symbol == "SENSEX" and not ts
     if (
         not lot
         or lot <= 0
         or not spot
         or spot <= 0
-        or not ts
+        or (not ts and not lookup_only)
         or ts > now
-        or clock(ts).date() != clock(now).date()
+        or (not lookup_only and clock(ts).date() != clock(now).date())
     ):
         return []
     try:
@@ -238,7 +257,8 @@ def alert(db, r, event, now, **extra):
 
 def save(db, r):
     db.execute(
-        "INSERT OR REPLACE INTO trials VALUES(?,?,?,?,?,?,?)",
+        """INSERT INTO trials VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+            state=excluded.state,body=excluded.body,deadline=excluded.deadline""",
         (
             r["id"],
             r["k"],
@@ -258,13 +278,17 @@ def advance(db, r, q, now):
         r.update(state="missed")
         return
     if now > deadline + MAX_AGE:
-        r.update(state="gap", reason="deadline quote missing")
+        r.update(state="gap", gap_reason="deadline quote missing")
+        if "net" not in r:
+            r["reason"] = r["gap_reason"]
         return
     if not q or q["ts"] <= r["last"] or not valid(q, now, r["age"]):
         return
     if r["state"] == "pending":
         if (
-            q["ts"] <= r["start"]
+            q.get("exit_only")
+            or q["source"] != r.get("source", q["source"])
+            or q["ts"] <= r["start"]
             or q["ask"] > r["entry"] * 1.01
             or q["bid"] <= r["stop"]
             or now >= deadline
@@ -286,6 +310,8 @@ def advance(db, r, q, now):
         "fill_source", q["source"]
     ):
         r["gap"] = True
+        r.setdefault("gap_reason", "source changed" if q["source"] != r.get("fill_source", q["source"])
+                     else "quote interruption")
     r.update(last=q["ts"], last_seen=now)
     bid = q["bid"]
     sign = 1 if r["side"] == "CE" else -1
@@ -327,6 +353,7 @@ def advance(db, r, q, now):
             px = bid * 0.9995
             net = (px - r["fill"]) * r["lot"] - cost(q, r["fill"], px)
             r.update(
+                execution_verified=not r.get("gap", False),
                 net=round(net, 2),
                 exit=px,
                 exit_time=now,
@@ -457,7 +484,11 @@ def propose(db, series, now, style, mode, role, settings):
         stream = "live" if valid(q, now, age) else "delayed"
         x, regime, boundary = features(series, q["side"], seconds)
         event = uid(q["k"], style, horizon, now)
-        group = "/".join(map(str, (VERSION, stream, q["side"], style, horizon, role)))
+        # Never train a SENSEX direction model on stock or NIFTY observations.
+        # Keep old pooled evidence visible, outside the new qualification cohorts.
+        scope = q["symbol"] if q["index"] else "stocks"
+        model = VERSION + "-" + scope
+        group = "/".join(map(str, (model, stream, q["side"], style, horizon, role)))
         observations = read(
             db,
             "SELECT body FROM forecasts WHERE family=? AND state='observed' ORDER BY deadline DESC LIMIT 500",
@@ -470,7 +501,7 @@ def propose(db, series, now, style, mode, role, settings):
                 map(
                     str,
                     (
-                        VERSION,
+                        model,
                         "index" if q["index"] else "stock",
                         stream,
                         q["side"],
@@ -549,13 +580,63 @@ def propose(db, series, now, style, mode, role, settings):
     return out
 
 
-def ingest(db, quotes, now, mode="forward", session=True):
+def ingest(db, quotes, now, mode="forward", session=True, *, backlog=()):
     """One chronological batch. Never release signals from a historical replay."""
     if not math.isfinite(now):
         raise ValueError("invalid receipt time")
     settings = get(db, "settings", {})
     settings["usage"] = exposure(db, now)
     pool = defaultdict(list)
+    paths = defaultdict(list)
+    quotes = list(quotes)
+    for received, batch in backlog:
+        if received > now:
+            continue
+        for q in _archive(db, batch, received):
+            paths[q["k"]].append((received, q))
+    for q in _archive(db, quotes, now):
+        paths[q["k"]].append((now, q))
+    for q in quotes:
+        path = paths.get(q["k"])
+        if path and path[-1][1] is q and not q.get("exit_only"):
+            pool[q["k"]] = q
+    observe(db, now)
+    from . import index_experiments as experiments
+    outcomes = {}
+    placeholders = ",".join("?" for _ in paths) or "NULL"
+    for r in read(db, f"""SELECT body FROM trials WHERE state IN ('pending','open')
+            AND (state='pending' OR deadline < ? OR k IN ({placeholders}))""",
+            (now - MAX_AGE, *paths)):
+        if (r["k"] in paths or now > r["deadline"] + MAX_AGE
+                or (r["state"] == "pending" and now > r["expires"])):
+            advance_path(db, r, paths[r["k"]], now)
+            save(db, r)
+            if r["state"] in ("closed", "missed", "gap") and experiments.eligible(r):
+                outcomes[r["id"]] = r
+    experiments.record(db, now, outcomes=outcomes)
+    if session:
+        _signals(db, pool, now, settings, mode)
+
+
+def advance_path(db, r, path, now):
+    """Use receipt order for paper evidence. Never issue a late alert from a backlog."""
+    for received, q in path:
+        if received <= r["start"] or received < r.get("last_seen", 0):
+            continue
+        if received < now and r.get("selected") and not valid(q, now, r["age"]):
+            r["selected"] = False
+            try:
+                advance(db, r, q, received)
+            finally:
+                r["selected"] = True
+        else:
+            advance(db, r, q, received)
+        if r["state"] not in ("pending", "open"):
+            return
+    advance(db, r, None, now)
+
+
+def _archive(db, quotes, now):
     for q in quotes:
         if not (
             0 < q["ts"] <= now
@@ -576,19 +657,12 @@ def ingest(db, quotes, now, mode="forward", session=True):
         db.execute(
             "INSERT INTO ticks VALUES(?,?,?,?)", (q["k"], q["ts"], now, json.dumps(q))
         )
-        pool[q["k"]] = q
-    observe(db, now)
-    for r in read(db, "SELECT body FROM trials WHERE state IN ('pending','open')"):
-        if (
-            r["k"] in pool
-            or now > r["deadline"] + 10
-            or (r["state"] == "pending" and now > r["expires"])
-        ):
-            advance(db, r, pool.get(r["k"]), now)
-            save(db, r)
+        yield q
+
+
+def _signals(db, pool, now, settings, mode):
     if (
-        not session
-        or clock(now).weekday() >= 5
+        clock(now).weekday() >= 5
         or (clock(now).hour, clock(now).minute) < (9, 15)
         or now >= cutoff(now)
     ):
@@ -607,7 +681,7 @@ def ingest(db, quotes, now, mode="forward", session=True):
             continue
         series = read(
             db,
-            "SELECT body FROM ticks WHERE k=? AND ts>=? ORDER BY ts DESC LIMIT 24",
+            "SELECT body FROM ticks WHERE k=? AND ts>=? AND json_extract(body,'$.exit_only') IS NULL ORDER BY ts DESC LIMIT 24",
             (q["k"], now - 2400),
         )[::-1]
         for i in range(len(series) - 1, 0, -1):
@@ -630,6 +704,8 @@ def ingest(db, quotes, now, mode="forward", session=True):
             continue
         quality = (x["spread"] + abs(0.5 - x["delta"]) * 0.05, -q["volume"])
         candidates[(q["symbol"], q["side"], style)].append((quality, series))
+    from . import index_experiments as experiments
+    comparisons = []
     for (symbol, side, style), choices in candidates.items():
         tag = f"cooldown:{symbol}:{side}:{style}"
         if now - get(db, tag, 0) < 60:
@@ -652,6 +728,7 @@ def ingest(db, quotes, now, mode="forward", session=True):
         live = [r for r in trials if r["stream"] == "live" and r["role"] == "original"]
         if not live:
             continue
+        comparisons.extend(r for r in live if experiments.eligible(r))
         eligible = [
             r
             for r in trials
@@ -663,6 +740,10 @@ def ingest(db, quotes, now, mode="forward", session=True):
             and (r["policy"] in EXITS or r["lots"] == 1)
             and r["qualified"]
             and r["grade"] > 0
+            and (symbol not in ("NIFTY", "SENSEX") or
+                 (r["style"] == "confirmed" and r["regime"] == ("up" if side == "CE" else "down")
+                  and r["methods"].get("direction") in ("logistic", "boosted")
+                  and r["prob"].get("direction", 0) > max(.5, r["base"].get("direction", 0))))
         ]
         best = max(eligible or live, key=lambda r: r["grade"])
         best["selected"] = True
@@ -682,11 +763,15 @@ def ingest(db, quotes, now, mode="forward", session=True):
             and valid(best, time.time(), best["age"])
             and not get(db, "paused", False)
         )
+        if best["buy"] and symbol in ("NIFTY", "SENSEX"):
+            from .index_decision import confirmed
+            best["buy"] = confirmed(best)
         if not verified["qualified"]:
             best["reasons"] += ["Selector: " + s for s in verified["reasons"]]
         save(db, best)
         if mode == "forward":
             alert(db, best, "BUY" if best["buy"] else "Watch only", now)
+    experiments.record(db, now, comparisons)
 
 
 def exposure(db, now):

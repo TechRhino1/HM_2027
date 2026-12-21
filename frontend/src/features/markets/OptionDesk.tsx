@@ -3,6 +3,8 @@ import { api } from "../../lib/api";
 import { usePoll } from "../../lib/hooks";
 import { Card } from "../../components/ui";
 import "./option-desk.css";
+import { IndexChart } from "./IndexChart";
+import { IndexExperiments, type Study } from "./IndexExperiments";
 
 type Settings = {
   capital: number;
@@ -18,11 +20,13 @@ type Settings = {
 };
 type Signal = {
   id: string;
+  expires: number;
   k: string;
   entry: number;
   stop: number;
   targets: number[];
   prob: Record<string, number>;
+  methods?: Record<string, string>;
   counts: Record<string, number>;
   style: string;
   horizon: string;
@@ -81,7 +85,12 @@ type Summary = {
     { n: number; observed: number; predicted: number; brier: number }
   >;
 };
+type IndexQuote = { ts: number; spot_ts: number; strike: number; expiry: string; ask: number; bid: number };
 type Desk = {
+  index_wait?: string;
+  index_paper?: {capital:number; risk:number; daily:number; closed:number; wins:number; net:number; gaps:number; current?:string};
+  index_experiments?: Study;
+  index_feed?: { at?: number; status?: string; books?: Record<string, Partial<Record<"CE" | "PE", IndexQuote>>> };
   cards: Signal[];
   settings: Settings;
   events: Event[];
@@ -143,7 +152,94 @@ const labels: Record<string, string> = {
 };
 const tabs = ["Live", "Research", "My trades", "Performance"];
 const path = "/api/markets/option-desk";
+const isIndex = (r: Pick<Signal,"k">) => /^(NSE:NIFTY|BSE:SENSEX):/.test(r.k);
+
+export function indexDecision<T extends Pick<Signal,"k"|"side"|"stream"|"state"|"expires"|"available"|"valid_until"|"lots"|"style"|"x"|"regime">>(cards: T[], now: number) {
+  const active = cards.filter(r => isIndex(r) && r.stream === "live" &&
+    r.expires > now && (r.state === "open" || r.state === "pending") && !("net" in r));
+  const conflict = new Set(active.map(r => r.side)).size > 1;
+  const winner = !conflict && active.find(r => r.available && r.valid_until > now &&
+    r.lots > 0 && r.style === "confirmed" && r.x.volume > 0 && r.x.pressure > 0 &&
+    r.regime === (r.side === "CE" ? "up" : "down"));
+  return {conflict, winner};
+}
+type Book = { bid: number; ask: number } | null;
+type Chain = {
+  symbol: string;
+  expiry: string;
+  spot: number;
+  rows: { strike: number; call: Book; put: Book }[];
+  prov: { as_of?: number };
+  published_at?: number | null;
+};
+
+export function chainTime(chain: Chain, now: number) {
+  const ts = chain.prov.as_of;
+  const published = chain.published_at;
+  if (ts && ts > 0 && ts <= now)
+    return new Date(ts * 1000).toLocaleString("en-IN", {timeZone:"Asia/Kolkata"}) + " IST";
+  if (chain.symbol === "SENSEX" && published && published > 0 && published <= now)
+    return "BSE published " + new Date(published * 1000).toLocaleString("en-IN", {
+      timeZone:"Asia/Kolkata", day:"numeric", month:"short", year:"numeric",
+      hour:"2-digit", minute:"2-digit", hour12:false,
+    }) + " IST · Contract time unverified";
+  return "Quote time unavailable";
+}
+
+export function nearestStrike(chain: Chain | undefined, symbol: string) {
+  if (!chain || chain.symbol !== symbol || !(chain.spot > 0)) return;
+  const distance = (strike: number) => Math.abs(strike - chain.spot);
+  return chain.rows.filter(r => r.strike > 0)
+    .sort((a, b) => distance(a.strike) - distance(b.strike))[0];
+}
+
+export function freshIndexQuote(q: IndexQuote | undefined, now: number) {
+  return q && [q.ts,q.spot_ts].every(t => t <= now && now-t <= 10)
+    && Math.abs(q.ts-q.spot_ts) <= 5 && q.ask > q.bid && q.bid > 0 ? q : undefined;
+}
+
+function IndexWatch({ symbol, cards, live, now, research, feed, open }: {
+  open:(symbol:string, contract:string)=>void;
+  symbol: "NIFTY" | "SENSEX"; cards: Signal[]; live: Signal[];
+  now: number; research: boolean;
+  feed?: Desk["index_feed"];
+}) {
+  const { data, error } = usePoll<Chain>("/api/markets/chain?symbol=" + symbol, 30000);
+  const atm = nearestStrike(error ? undefined : data, symbol);
+  const venue = symbol === "NIFTY" ? "NSE" : "BSE";
+  return <article>
+    <header>
+      <strong>{symbol === "NIFTY" ? "NIFTY 50" : "SENSEX"}</strong>
+      <button className="chip" onClick={()=>open(symbol,"")}>Spot chart</button>
+      <small>{venue} · {feed?.status && feed.at && now-feed.at < 30 ? "Upstox · " + feed.status : "Exchange reference"}</small>
+    </header>
+    {(["CE", "PE"] as const).map(side => {
+      const matches = (r: Signal) => r.k.startsWith(venue + ":" + symbol + ":") && r.side === side;
+      const buy = live.find(matches);
+      const signal = buy || (research ? cards.find(r => matches(r) &&
+        r.expires > now && (r.state === "pending" || r.state === "open")) : undefined);
+      const book = side === "CE" ? atm?.call : atm?.put;
+      const quote = freshIndexQuote(feed?.books?.[symbol]?.[side], now);
+      const price = book && book.bid > 0 && book.ask > book.bid ? book.ask : null;
+      const parts = signal?.k.split(":");
+      return <div className="odindexrow" key={side}>
+        <strong>{side} · {parts?.[3] ?? quote?.strike ?? atm?.strike ?? "—"}</strong>
+        <button className="chip" onClick={()=>open(symbol,signal?.k || (quote ? [venue,symbol,quote.expiry,quote.strike,side].join(":") : ""))}>{side} chart</button>
+        {signal ? <>
+          <span>{buy ? "BUY" : "Paper only"} · {signal.style} · {parts?.[2]}</span>
+          <small>Entry {money(signal.entry)} · SL {money(signal.stop)} · TP {signal.targets.map(money).join(" / ")}</small>
+        </> : quote ? <>
+          <span>Ask {money(quote.ask)} · No entry</span>
+          <small>{quote.expiry} · Bid {money(quote.bid)} · Upstox {stamp(quote.ts)} IST</small>
+        </> : <span>{price ? data?.expiry + " · Reference ask " + money(price) : "No reliable ask"} · No entry</span>}
+      </div>;
+    })}
+    {atm && data && <small>Chain reference only · {chainTime(data, now)}</small>}
+  </article>;
+}
+
 export function OptionDesk() {
+  const [chart,setChart] = useState<{symbol:string;contract:string} | null>(null);
   const { data: d, error, reload } = usePoll<Desk>(path, 2000, true);
   const [stream, setStream] = useState("delayed");
   const [view, setView] = useState(0),
@@ -156,6 +252,7 @@ export function OptionDesk() {
   }, []);
   useEffect(() => {
     if (!d) return;
+    const decision = indexDecision(d.cards, Date.now()/1000);
     const events = d.events.filter(
       (e) =>
         e.seq > (last.current ?? Infinity) &&
@@ -163,7 +260,8 @@ export function OptionDesk() {
         (e.event !== "BUY" ||
           d.cards.some(
             (r) =>
-              r.available && r.k === e.k && r.valid_until > Date.now() / 1000,
+              r.available && r.k === e.k && r.valid_until > Date.now() / 1000 &&
+              (!isIndex(r) || decision.winner === r),
           )),
     );
     last.current = Math.max(last.current || 0, ...d.events.map((e) => e.seq));
@@ -215,8 +313,9 @@ export function OptionDesk() {
         )}
       </Card>
     );
+  const decision = indexDecision(d.cards, now);
   const live = d.cards.filter(
-    (r) => r.available && r.valid_until > now && !error,
+    (r) => r.available && r.valid_until > now && !error && (!isIndex(r) || r === decision.winner),
   );
   const settings = d.settings,
     h = d.health;
@@ -247,12 +346,10 @@ export function OptionDesk() {
               ? "Recorder unavailable"
               : h.session}
           </strong>
-          <span>
-            {h.scanned || 0} / {h.universe || 0} scanned
-          </span>
-          <span>
-            {h.symbol} · {h.fresh || 0} fresh books
-          </span>
+          {h.session==="Open" && <>
+            <span>{h.scanned || 0} / {h.universe || 0} scanned</span>
+            <span>{h.symbol} · {h.fresh || 0} fresh books</span>
+          </>}
           <span>Last scan {stamp(h.at)}</span>
           <span>Telegram · {d.telegram}</span>
         </div>
@@ -338,6 +435,34 @@ export function OptionDesk() {
           ))}
         </nav>
         <p role="status">{notice}</p>
+        {view < 2 && d.index_experiments && <button className="chip" onClick={()=>setView(3)}>
+          Compare {d.index_experiments.runs.length} paper strategies
+        </button>}
+        {view < 2 && <div className="odempty">
+          <strong>{!error && decision.winner
+            ? "Index BUY · " + decision.winner.k
+            : "Index decision · WAIT"}</strong>
+          <p>{error ? "Feed unavailable" : decision.conflict
+            ? "CE and PE disagree. Skip both."
+            : decision.winner ? "One confirmed direction passed the entry checks."
+            : d.index_wait || "No confirmed index entry within your limits."}</p>
+          <small>Personal capital {money(settings.capital)} · Risk {money(settings.risk)} · Daily loss limit {money(settings.daily)}</small>
+        </div>}
+        {view < 2 && <div className="odindices">
+          {(["NIFTY", "SENSEX"] as const).map(symbol =>
+            <IndexWatch key={symbol} symbol={symbol} cards={cards} live={view === 0 ? live : []}
+              open={(symbol,contract)=>setChart({symbol,contract})}
+              now={now} feed={error || h.session !== "Open" ? undefined : d.index_feed}
+              research={view === 1 && !error} />)}
+        </div>}
+        {view < 2 && chart && <div>
+          <button className="chip" onClick={()=>setChart(null)}>Close chart</button>
+          <IndexChart key={chart.symbol+chart.contract} symbol={chart.symbol} initial={chart.contract}
+            plan={live.find(r=>isIndex(r) && r.k.split(":")[1]===chart.symbol)}
+            reason={decision.conflict ? "CE and PE disagree. Wait." : d.index_wait}
+            watch={d.cards.find(r=>r.k.split(":")[1]===chart.symbol && r.stream==="live" && r.expires>now &&
+              r.state==="pending" && !decision.conflict && !error)} />
+        </div>}
         {view === 0 && !live.length && (
           <div className="odempty">
             <strong>No qualified buy right now</strong>
@@ -354,7 +479,7 @@ export function OptionDesk() {
         )}
         {view === 1 && (
           <div className="odbar">
-            Research only
+            Paper comparisons only · CE and PE may overlap. Follow the Live decision for entries.
             {["live", "delayed"].map((s) => (
               <button
                 key={s}
@@ -383,7 +508,7 @@ export function OptionDesk() {
                   {r.regime} · {r.policy} · {r.role}
                 </p>
                 <small>
-                  {r.source} · {stamp(r.ts)} · issued {stamp(r.start)} ·{" "}
+                  {r.source} · {r.source.endsWith("/publication") ? "Published " : ""}{stamp(r.ts)} · issued {stamp(r.start)} ·{" "}
                   {r.state}
                 </small>
                 <dl>
@@ -393,13 +518,17 @@ export function OptionDesk() {
                   </dd>
                   <dt>Targets</dt>
                   <dd>{r.targets.map(money).join(" · ")}</dd>
-                  <dt>Profit probability</dt>
-                  <dd>{pct(r.prob.profit)}</dd>
+                  <dt>Direction · {r.side}</dt>
+                  <dd>{pct(r.prob.direction)} · {r.methods?.direction || "Insufficient history"}</dd>
+                  <dt>Profit after fees</dt>
+                  <dd>{pct(r.prob.profit)} · {r.methods?.profit || "Insufficient history"}</dd>
                   <dt>Expected per lot</dt>
                   <dd>{money(r.expected)}</dd>
-                  <dt>Risk / lot</dt>
-                  <dd>{money(r.risk)}</dd>
-                  <dt>Suggested lots</dt>
+                  <dt>Planned risk / lot incl. buffer</dt>
+                  <dd>{money(r.risk + r.entry * .012 * r.lot)}
+                    {settings.risk && r.risk + r.entry * .012 * r.lot > settings.risk
+                      ? " · Above personal limit" : ""}</dd>
+                  <dt>{view ? "Personal lot capacity" : "Suggested lots"}</dt>
                   <dd>
                     {!settings.capital
                       ? "Capital unset"
@@ -424,7 +553,7 @@ export function OptionDesk() {
                   </p>
                   {Object.entries(labels).map(([k, label]) => (
                     <p key={k}>
-                      {label} · {pct(r.prob[k])} · {r.counts[k]} observations
+                      {label} · {pct(r.prob[k])} · {r.counts[k]} observations · {r.methods?.[k] || "Collecting"}
                     </p>
                   ))}
                   <p>
@@ -502,6 +631,7 @@ export function OptionDesk() {
         )}
         {view === 3 && (
           <>
+            {d.index_experiments && <IndexExperiments study={d.index_experiments}/>}
             <p>
               Paper cases ·{" "}
               {Object.entries(d.counts)
@@ -530,7 +660,13 @@ export function OptionDesk() {
                 ))}
               </details>
             ))}
-            <h4>Executable paper results</h4>
+            {d.index_paper?.capital && <section>
+              <h4>Index paper portfolio · {money(d.index_paper.capital)}</h4>
+              <p>One lot at a time · Confirmed 15 min · Risk {money(d.index_paper.risk)} · Daily limit {money(d.index_paper.daily)}</p>
+              <p>{d.index_paper.closed} closed · {d.index_paper.wins} wins · Net {money(d.index_paper.net)} · {d.index_paper.gaps} unverified</p>
+              {d.index_paper.current && <p>Paper only · {d.index_paper.current}</p>}
+            </section>}
+            <h4>Individual paper experiments</h4>
             {!Object.keys(d.performance).length && (
               <p>
                 No verified round trips yet. Missing quotes do not count as

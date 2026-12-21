@@ -2,6 +2,40 @@
   margin: 1rem 0;
   overflow-wrap: anywhere;
 }
+.odstudy { padding: 1rem; border: 1px solid #8092ac55; border-radius: 12px; }
+.odstudygrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:.8rem; margin:1rem 0; }
+.odstudygrid article { min-width:0; background:#8092ac0d; padding:.9rem; border-radius:10px; border:1px solid #8092ac44; }
+.odstudygrid progress { display:block; width:100%; height:.45rem; margin:.5rem 0; accent-color:#369ad6; }
+.odmetric { display:flex; gap:.5rem; justify-content:space-between; flex-wrap:wrap; margin:.55rem 0; font-size:.88rem; font-variant-numeric:tabular-nums; }
+.odindices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.odindices article {
+  padding: 1rem;
+  border: 1px solid #8092ac55;
+  border-radius: 12px;
+}
+.odindices header, .odindexrow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .4rem;
+}
+.odindexrow {
+  font-size: .88rem;
+  padding: .75rem 0;
+  border-top: 1px solid #8092ac33;
+}
+.odindexrow small { width: 100%; }
+.odindices header { margin-bottom: .65rem; }
+.odchart { border:1px solid #8092ac44; border-radius:12px; padding:0 1rem .7rem; margin:.75rem 0; min-width:0; }
+.odchart .odbar { gap:.45rem; }
+.odchart select { max-width:100%; padding:.4rem; background:var(--panel,#162234); color:inherit; border-radius:6px; }
+.odchart .chart-box { min-height:340px; }
+.odchart p { font-size:.88rem; line-height:1.5; }
 .opdesk form,
 .odbar,
 .opdesk nav {

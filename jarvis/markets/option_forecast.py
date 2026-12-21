@@ -100,11 +100,12 @@ def features(series, side, horizon):
 
 
 def score(rows, x):
-    """Fit on completed earlier trades only. Hold out the most recent sessions for calibration."""
+    """Train, calibrate, then compare calibrated predictions on separate later days."""
     probs, baseline, methods, counts = {}, {}, {}, {}
     importances = {}
     for event in EVENTS:
-        valid = [r for r in rows if r["labels"].get(event) is not None]
+        valid = sorted((r for r in rows if r["labels"].get(event) is not None),
+                       key=lambda r: (r["day"], r.get("end", 0)))
         counts[event] = len(valid)
         if len(valid) < 30:
             continue
@@ -122,13 +123,20 @@ def score(rows, x):
             keys = (*FEATURES, "high_vol", "positioning", "basis", "impulse")
             matrix = np.array([[r["x"].get(k, 0) for k in keys] for r in valid])
             point = [[x.get(k, 0) for k in keys]]
-            split = next(
-                i
-                for i, r in enumerate(valid)
-                if r["day"] >= days[-max(2, len(days) // 4)]
-            )
-            y, cal = labels[:split], labels[split:]
-            if min(len(set(y)), len(set(cal))) == 2 and len(cal) >= 20:
+            block = max(2, len(days) // 5)
+            # A partial latest session can leave a two-day holdout below 20.
+            # Extend backwards by whole sessions, never split one across cohorts.
+            def boundary(end):
+                sessions = sorted({r["day"] for r in valid[:end]})
+                if len(sessions) < block or end < 20:
+                    return 0
+                first = min(sessions[-block], valid[end-20]["day"])
+                return next(i for i, r in enumerate(valid) if r["day"] >= first)
+            check = boundary(len(valid))
+            split = boundary(check)
+            y, cal, test = labels[:split], labels[split:check], labels[check:]
+            if (min(len(set(y)), len(set(cal)), len(set(test))) == 2
+                    and len(y) >= 40 and min(len(cal),len(test)) >= 20):
                 candidates = [
                     (
                         "logistic",
@@ -143,15 +151,18 @@ def score(rows, x):
                         ),
                     ),
                 ]
-                best = float(np.mean((y.mean() - cal) ** 2))
+                best = float(np.mean((labels[:check].mean() - test) ** 2))
                 for name, model in candidates:
                     model.fit(matrix[:split], y)
-                    test = model.predict_proba(matrix[split:])[:, 1]
-                    loss = float(np.mean((test - cal) ** 2))
+                    calibrated = model.predict_proba(matrix[split:check])[:, 1:]
+                    link = LogisticRegression(C=2).fit(calibrated, cal)
+                    if link.coef_[0, 0] <= 0:
+                        continue
+                    pred = link.predict_proba(model.predict_proba(matrix[check:])[:, 1:])[:, 1]
+                    loss = float(np.mean((pred - test) ** 2))
                     if loss >= best:
                         continue
                     best, method = loss, name
-                    link = LogisticRegression(C=2).fit(test.reshape(-1, 1), cal)
                     p = link.predict_proba(model.predict_proba(point)[:, 1:])[0, 1]
                     if event == "profit":
                         weights = (

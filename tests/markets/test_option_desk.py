@@ -55,6 +55,61 @@ def scenario(db, side, style):
     return l.read(db, "SELECT body FROM trials")
 
 
+def test_undated_sensex_is_lookup_only(db):
+    leg = dict(bid=100, ask=101, bid_qty=40, ask_qty=40, volume=100, oi=200, iv=15)
+    chain = dict(symbol="SENSEX", expiry="24-Dec-2026", lot_size=20, spot=83010,
+                 prov=dict(source="bse", kind="unavailable", as_of=None),
+                 rows=[dict(strike=83000, call=leg, put=leg)])
+    assert not l.snapshot(chain, T)
+    rows = l.snapshot(chain, T, broker_lookup=True)
+    assert {q["side"] for q in rows} == {"CE", "PE"}
+    assert not any(l.valid(q, T) for q in rows)
+    l.ingest(db, rows, T)
+    assert not db.execute("SELECT 1 FROM ticks").fetchone()
+
+
+def test_index_plan_survives_busy_stock_feed(db):
+    import json
+    original = scenario(db, "CE", "aggressive")
+    for i in range(125):
+        body = dict(original[0], id=f"stock{i}", k="NSE:ABC:22-Dec-2026:100:CE",
+                    symbol="ABC", policy="adaptive", start=T+6, buy=False)
+        db.execute("INSERT INTO trials VALUES (?,?,?,?,?,?,?)",
+                   (body["id"], body["k"], "stock", "pending", T+6, T+100, json.dumps(body)))
+    cards = desk.overview(db, T+7)["cards"]
+    assert cards[0]["symbol"] == "NIFTY"
+    assert len({row["id"] for row in cards}) == len(cards)
+
+
+@pytest.mark.parametrize("side", ["CE", "PE"])
+@pytest.mark.parametrize("symbol", ["NIFTY", "SENSEX"])
+@pytest.mark.parametrize("style", ["aggressive", "confirmed"])
+def test_index_signal_paths(db, symbol, side, style):
+    from jarvis.markets.option_worker import dated_books
+    sign = 1 if side == "CE" else -1
+    for i, p in enumerate([0, 2, 3, 6, 5 if style == "aggressive" else 9]):
+        now = T + 60*i
+        q = quote(now, side, 25000 + sign*p)
+        if symbol == "SENSEX":
+            q.update(symbol=symbol, venue="BSE", ts=0, spot_ts=0, kind="unavailable",
+                     source="bse:chain", k=q["k"].replace("NSE:NIFTY:", "BSE:SENSEX:"))
+            for invalid in (None, now+1, now-301):
+                assert not dated_books([q], invalid, now)
+            broker = dict(q, source="Upstox", kind="live", ts=now, spot_ts=now)
+            assert dated_books([broker], now-120, now) == [broker]
+        books = dated_books([q], now, now)
+        l.ingest(db, books, now)
+    cards = desk.overview(db, now)["cards"]
+    assert cards
+    for r in cards:
+        assert (r["symbol"], r["side"], r["style"]) == (symbol, side, style)
+        assert r["stop"] < r["entry"] < min(r["targets"])
+        assert not r["available"]
+        if symbol == "SENSEX":
+            assert r["stream"] == "delayed" and not l.valid(r, now)
+            assert r["source"].endswith("/publication")
+
+
 @pytest.mark.parametrize("side", ["CE", "PE"])
 @pytest.mark.parametrize("style", ["aggressive", "confirmed"])
 def test_matrix(db, side, style):
@@ -88,6 +143,27 @@ def test_separate_exit_followup(db):
             assert r["net"] > 0
         l.advance(db, r, None, r["deadline"] + 11)
         assert r["state"] == "gap"
+        if r["policy"] == "book":
+            assert r["execution_verified"] and r["reason"] == "target"
+            assert r["gap_reason"] == "deadline quote missing"
+
+
+def test_buffered_stop_is_not_erased_by_rebound(db):
+    rows = scenario(db, "CE", "aggressive")
+    r = next(r for r in rows if r["policy"] == "book")
+    l.advance(db, r, dict(quote(T+5), exit_only=True), T+5)
+    assert r["state"] == "pending"
+    path = [(T+i, quote(T+i, price=price)) for i, price in
+            [(6, 100), (14, 70), (23, 180), (32, 180)]]
+    l.advance_path(db, r, path, T+32)
+    assert r["execution_verified"] and r["reason"] == "protective stop"
+    assert r["exit_time"] == T+14 and r["net"] < 0
+
+
+def test_real_interruption_stays_unverified(db):
+    r = scenario(db, "CE", "aggressive")[0]
+    l.advance_path(db, r, [(T+5, quote(T+5)), (T+36, quote(T+36, price=70))], T+36)
+    assert r["gap"] and not r["execution_verified"]
 
 
 def test_stale_and_duplicate(db):
@@ -183,13 +259,44 @@ def test_delayed_direction_is_not_a_fill(db):
 
 def test_live_alert_suppressed_on_stale_book(db):
     r = scenario(db, "CE", "confirmed")[0]
-    r.update(buy=True, lots=1)
+    r.update(buy=True, lots=1, selected=True, regime="up", style="confirmed")
+    r["x"].update(pressure=0.2, volume=0.1)
+    l.save(db, r)
     l.put(db, "settings", dict(capital=10000, daily=3000, risk=2500))
     l.put(db, "market", True)
+    l.put(db, "session_checked", T)
     assert desk.actionable(db, r, T + 5)
     assert not desk.actionable(db, r, T + 8)
     l.put(db, "settings", dict(capital=1000, daily=100, risk=50))
     assert not desk.actionable(db, r, T + 5)
+
+
+def test_index_conflict_blocks_dashboard_and_alert(db):
+    r = scenario(db, "CE", "confirmed")[0]
+    r.update(buy=True, selected=True, lots=1, regime="up")
+    r["x"].update(pressure=.3, volume=.1)
+    l.save(db, r)
+    l.put(db, "market", True)
+    l.put(db, "session_checked", T)
+    l.put(db, "settings", dict(capital=30000, risk=1500, daily=3000))
+    assert desk.actionable(db, r, T+5)
+    opposite = dict(r, id="counter", side="PE", k=r["k"][:-2]+"PE", buy=False)
+    l.save(db, opposite)
+    assert not desk.actionable(db, r, T+5)
+    assert not desk.visible(db, dict(event="BUY", id=r["id"], expires=T+8), T+5)
+    assert desk.overview(db,T+5)["index_wait"] == "CE and PE disagree"
+
+
+def test_separate_paper_budget_and_daily_stop(db):
+    from jarvis.markets.index_decision import portfolio
+    r = scenario(db, "CE", "confirmed")[0]
+    r.update(regime="up", state="closed", net=-1500, end=T+10)
+    r["x"].update(pressure=.3, volume=.1)
+    assert not l.size(r,dict(capital=30000,risk=150,daily=300))
+    runs = [dict(r, start=T+i, deadline=T+i+900, end=T+i+900) for i in (0,20,1000,2000)]
+    summary = portfolio(runs, T+4000)
+    assert summary["closed"] == 2 and summary["net"] == -3000
+    assert not portfolio([r,dict(r,side="PE")],T+4000)["closed"]
 
 
 def test_model_calibration_and_independent_labels():

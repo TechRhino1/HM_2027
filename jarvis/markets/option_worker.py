@@ -14,13 +14,47 @@ log = logging.getLogger(__name__)
 PATH = "/api/markets/option-desk"
 
 
+def dated_books(rows, published_at, now):
+    """Keep verified broker clocks. BSE's minute stamp dates a report only."""
+    result = []
+    for q in rows:
+        if q["ts"] > 0 and q["spot_ts"] > 0:
+            result.append(q)
+        elif (q["symbol"] == "SENSEX" and q["venue"] == "BSE"
+              and q["source"].startswith("bse:") and not q["ts"] and not q["spot_ts"]
+              and published_at and 0 <= now - published_at <= 300):
+            published = lab.clock(published_at)
+            if (published.date() == lab.clock(now).date() and published.weekday() < 5
+                    and (9, 15) <= (published.hour, published.minute) < (15, 30)):
+                result.append(dict(q, kind="delayed", ts=published_at, spot_ts=published_at,
+                                   source=q["source"] + "/publication", published_at=published_at))
+    return result
+
+
 def api(data=None):
-    with closing(lab.connect(directory())) as db, db:
-        if data is None:
+    if data is None:
+        path = directory() / "options-v1.sqlite"
+        if not path.exists():
+            return {"error": "Options journal starting"}
+        # GET must not run schema DDL or PRAGMA user_version while a writer owns WAL.
+        with closing(lab.sqlite3.connect(path.as_uri()+"?mode=ro", uri=True)) as db:
+            db.row_factory = lab.sqlite3.Row
+            db.execute("BEGIN")
             return desk.overview(db, time.time())
+    with closing(lab.connect(directory())) as db, db:
         db.execute("BEGIN IMMEDIATE")
         desk.action(db, data, time.time())
         return {"ok": True}
+
+
+def safe_status(db, key, value):
+    """A busy journal must not terminate the worker reporting the original error."""
+    try:
+        lab.put(db, key, value)
+        db.commit()
+    except lab.sqlite3.Error:
+        db.rollback()
+        log.warning("Options status write deferred (%s)", key)
 
 
 def messages(root, stop):
@@ -35,8 +69,7 @@ def messages(root, stop):
                 db.commit()
             except Exception as exc:
                 db.rollback()
-                lab.put(db, "telegram", "Disconnected")
-                db.commit()
+                safe_status(db, "telegram", "Disconnected")
                 log.warning(
                     "India notification or sync check failed (%s)", type(exc).__name__
                 )
@@ -66,6 +99,10 @@ def run(root, stop):
         threading.Thread(
             target=messages, args=(root, stop), daemon=True, name="OptionJournal"
         ).start()
+        if os.getenv("HM_UPSTOX_TOKEN"):
+            from .index_quotes import run as index_run
+            threading.Thread(target=index_run, args=(root, stop), daemon=True,
+                             name="IndiaIndexQuotes").start()
         cursor = 0
         health = {}
         last_check = last_metrics = last_context = 0
@@ -73,10 +110,28 @@ def run(root, stop):
         basis = {}
         seen = {}
         priority = {}
+        session = {"open": False}
+        refresh_pool = True
         while not stop.is_set():
             try:
                 now = time.time()
-                if now - last_context >= 1800:
+                if now - last_check > 30 or (session["open"] and not lab.session_window(now)):
+                    session = feeds.session("IN") if lab.session_window(now) else {"open": False}
+                    now = time.time()
+                    session["open"] = bool(session["open"] and lab.session_window(now))
+                    lab.put(db, "market", session["open"])
+                    lab.put(db, "session_checked", now)
+                    if not session["open"]:
+                        health = dict(at=now, session="Closed", fresh=0, books=0,
+                                      scanned=len(seen), last_error=None)
+                        lab.put(db, "health", health)
+                        lab.put(db, "index_feed", dict(at=now, books={}, status="Closed"))
+                        seen.clear()
+                        priority.clear()
+                    db.commit()
+                    refresh_pool = True
+                    last_check = now
+                if session["open"] and now - last_context >= 1800:
                     from .inst import participant_history, futures
 
                     basis = {}
@@ -108,9 +163,7 @@ def run(root, stop):
                     desk.performance(db)
                     db.commit()
                     last_metrics = now
-                if now - last_check > 30:
-                    session = feeds.session("IN")
-                    lab.put(db, "market", session["open"])
+                if session["open"] and refresh_pool:
                     state = load(root / "snapshot.json")
                     fo = fno_cache()
                     fresh = (
@@ -129,14 +182,13 @@ def run(root, stop):
                         if fresh and not r.get("in_ban") and not r.get("next_results")
                     ]
                     pool = list(dict.fromkeys([*INDICES, *stocks]))
-                    last_check = now
-                    db.commit()
+                    refresh_pool = False
                 if not session["open"]:
                     lab.ingest(db, [], now, session=False)
                     lab.put(
                         db,
                         "health",
-                        dict(health, at=now, session="Closed", universe=len(pool)),
+                        dict(health, at=time.time(), session="Closed", fresh=0, books=0),
                     )
                     db.commit()
                     stop.wait(20)
@@ -157,7 +209,7 @@ def run(root, stop):
                 hot = list(
                     dict.fromkeys(
                         [k.split(":")[1] for k in owned + active]
-                        + list(INDICES[:2])
+                        + ["NIFTY", "SENSEX", "BANKNIFTY"]
                         + sorted(priority, key=priority.get, reverse=True)[:4]
                         + state.get("fo_shortlist", [])[:3]
                     )
@@ -177,10 +229,19 @@ def run(root, stop):
                 if chain.symbol != symbol:
                     raise ValueError("Symbol mismatch")
                 rows = lab.snapshot(
-                    chain.to_dict(), time.time(), symbol in INDICES, set(active + owned)
+                    chain.to_dict(), time.time(), symbol in INDICES, set(active + owned),
+                    broker_lookup=True,
                 )
-                health["sources"] = brokers.refresh(root, rows)
+                health["sources"] = brokers.refresh(root, rows, dedicated=symbol in ("NIFTY", "SENSEX"))
                 now = time.time()
+                rows = dated_books(rows, chain.published_at, now)
+                # Avoid inserting delayed chain observations between fresh broker samples.
+                feed = lab.get(db, "index_feed", {})
+                books = feed.get("books", {}).get(symbol, {})
+                if books and all(0 <= now - books.get(side, {}).get("ts", 0) <= lab.MAX_AGE
+                                 for side in ("CE", "PE")):
+                    rows = [r for r in rows if r["k"] in owned + active and
+                            r["expiry"] != books[r["side"]]["expiry"]]
                 flow = sum(
                     float(r.get("net_cr") or 0) for r in state.get("flows", [])[-2:]
                 )
@@ -208,6 +269,9 @@ def run(root, stop):
                     min(q["aq"], q["bq"]) * q["bid"] / (q["ask"] - q["bid"])
                     for q in rows
                 )
+                if not lab.session_current(db, now):
+                    last_check = 0
+                    continue
                 lab.ingest(db, rows, now)
                 desk.monitor(db, {q["k"]: q for q in rows}, time.time())
                 health.update(
@@ -222,8 +286,7 @@ def run(root, stop):
             except Exception as exc:
                 db.rollback()
                 health.update(at=time.time(), last_error=type(exc).__name__)
-                lab.put(db, "health", health)
-                db.commit()
+                safe_status(db, "health", health)
                 log.warning("India option observation missed (%s)", type(exc).__name__)
                 stop.wait(2)
             stop.wait(1)
