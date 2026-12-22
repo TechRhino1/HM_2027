@@ -102,11 +102,6 @@ def compare(rows):
         models["XGBoost"] = XGBClassifier(max_depth=3, n_estimators=35, n_jobs=1, random_state=42)
     except ImportError:
         pass
-    try:
-        from lightgbm import LGBMClassifier
-        models["LightGBM"] = LGBMClassifier(n_estimators=35, max_depth=3, n_jobs=1, verbosity=-1)
-    except ImportError:
-        pass
     dates = sorted({r["day"] for r in rows})
     if len(dates) < 12:
         return []
