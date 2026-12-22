@@ -140,3 +140,6 @@ data/jarvis_loss_cooldown_*.json
 reports/staging/
 data/symbol_conduction/
 data/india_lab/
+
+/data/.watch-demo
+/data/.watch-orphan-*

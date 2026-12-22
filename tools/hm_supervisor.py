@@ -34,6 +34,15 @@ HUNG_EXIT = 75  # non-zero: the supervisor restarts with backoff
 logger = logging.getLogger("HM_SUPERVISOR")
 
 
+def heartbeat():
+    if os.getenv("HM_WINDOWS_WATCH") == "1":
+        from pathlib import Path
+        import faulthandler
+        path = Path(REPO_ROOT) / "data" / "logs"
+        (path / f"supervisor-{os.getpid()}.beat").touch()
+        faulthandler.dump_traceback_later(150, file=sys.stderr)
+
+
 def explicit_demo(argv):
     modes = [str(arg).lower() for arg in argv if str(arg).lower() in
              {"live", "real", "paper", "sim", "test", "backtest", "demo", "broker_demo"}]
@@ -101,6 +110,7 @@ def run_with_probe(cmd, cwd, url, fetch=fetch_health, sleep=time.sleep, clock=ti
     proc = popen(cmd, cwd=cwd)
     started, state = clock(), {}
     while proc.poll() is None:
+        heartbeat()
         sleep(PROBE_EVERY_S)
         if proc.poll() is not None:
             break
@@ -136,7 +146,7 @@ def supervise(argv, run=None, sleep=time.sleep, clock=time.monotonic) -> int:
         if demo:
             from jarvis.common.single_instance import acquire_engine_lock
             acquire_engine_lock("demo_supervisor")
-        pinned = None
+        pinned = os.getenv("HM_WATCH_PIN") if demo else None
         def run(cmd, cwd):
             nonlocal pinned
             env = dict(os.environ, HM_SUPERVISOR_PID=str(os.getpid()))
@@ -155,6 +165,7 @@ def supervise(argv, run=None, sleep=time.sleep, clock=time.monotonic) -> int:
             return run_with_probe(cmd, cwd, url, popen=launch)
     n = 0
     while True:
+        heartbeat()
         started = clock()
         code = run([sys.executable, "HM_start.py", *argv], cwd=REPO_ROOT).returncode
         if code == 0:
@@ -165,7 +176,10 @@ def supervise(argv, run=None, sleep=time.sleep, clock=time.monotonic) -> int:
         delay = min(300, 5 * 2 ** n)
         n = min(n + 1, 6)
         logger.warning("HM engine exited with code %s; restarting in %ss", code, delay)
-        sleep(delay)
+        while delay > 0:
+            heartbeat()
+            sleep(min(delay, 30))
+            delay -= 30
 
 
 def main(argv):
