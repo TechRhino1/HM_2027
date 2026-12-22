@@ -176,6 +176,9 @@ def supervise(argv, run=None, sleep=time.sleep, clock=time.monotonic) -> int:
         delay = min(300, 5 * 2 ** n)
         n = min(n + 1, 6)
         logger.warning("HM engine exited with code %s; restarting in %ss", code, delay)
+        if os.getenv("HM_WINDOWS_WATCH") != "1":
+            sleep(delay)
+            continue
         while delay > 0:
             heartbeat()
             sleep(min(delay, 30))
