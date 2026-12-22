@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 from urllib.parse import quote
 import requests
+import threading
 from .option_lab import IST, uid, clock, get, put, read, valid
 
 BASE = {
@@ -13,6 +14,7 @@ BASE = {
     "Dhan": "https://api.dhan.co/v2",
     "Groww": "https://api.groww.in/v1",
 }
+_local = threading.local()
 
 
 def request(name, path, params=None, body=None):
@@ -26,7 +28,13 @@ def request(name, path, params=None, body=None):
         headers = {"access-token": token, "client-id": os.environ["HM_DHAN_CLIENT_ID"]}
     if body is not None and (name, path) != ("Dhan", "/marketfeed/quote"):
         raise ValueError("Unsupported operation")
-    res = requests.request(
+    send = requests.request
+    if name == "Upstox" and path == "/market-quote/quotes":
+        # Keep TLS connections warm without sharing sessions between threads.
+        if not hasattr(_local, "quotes"):
+            _local.quotes = requests.Session()
+        send = _local.quotes.request
+    res = send(
         "POST" if body else "GET",
         BASE[name] + path,
         headers=headers,

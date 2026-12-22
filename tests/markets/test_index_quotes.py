@@ -49,6 +49,26 @@ def test_buffered_record_preserves_receipts(tmp_path, monkeypatch):
         assert not db.execute("SELECT 1 FROM trials").fetchone()
 
 
+def test_busy_recorder_retries_original_receipt_without_stale_buy(tmp_path, monkeypatch):
+    mapping, data = fixture()
+    rows = feed.paired_books(mapping, data, T)
+    assert rows
+    with closing(lab.connect(tmp_path)) as writer, closing(lab.connect(tmp_path)) as reader:
+        lab.put(writer, "market", True)
+        lab.put(writer, "session_checked", T)
+        writer.commit()
+        writer.execute("BEGIN IMMEDIATE")
+        reader.execute("PRAGMA busy_timeout=1")
+        monkeypatch.setattr(feed.time, "time", lambda: T+15)
+        stop = feed.threading.Event()
+        monkeypatch.setattr(stop, "wait", lambda _: writer.rollback())
+        feed.persist(reader, stop, rows, [], T)
+        assert not writer.in_transaction
+        assert tuple(reader.execute("SELECT count(*),min(received),max(received) FROM ticks").fetchone()) == (len(rows), T, T)
+        assert not lab.get(reader, "index_feed")["books"]
+        assert not reader.execute("SELECT 1 FROM trials").fetchone()
+
+
 @pytest.mark.parametrize("bad", ["old", "future", "unaligned", "trade_only", "bad_depth", "missing"])
 def test_invalid_books_are_isolated(bad):
     mapping, data = fixture()

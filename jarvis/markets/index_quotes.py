@@ -133,19 +133,40 @@ def record(db, rows, backlog=(), received=None):
             lab.ingest(db, rows, now, backlog=backlog)
             desk.monitor(db, {q["k"]: q for q in rows}, time.time())
             rows = [q for q in rows if not q.get("exit_only")]
+        elif received is not None:
+            # Producer checked the session before enqueue. Preserve evidence
+            # when a lock clears after cutoff, but never generate a late setup.
+            lab.ingest(db, [], now, session=False, backlog=backlog)
+            rows = []
         else:
             rows = []
     latest = {}
     for q in sorted(rows, key=lambda r: abs(r["spot"]-r["strike"]), reverse=True):
         latest.setdefault(q["symbol"], {})[q["side"]] = {
-            k: q[k] for k in ("ts", "spot_ts", "strike", "expiry", "ask", "bid")}
-    lab.put(db, "index_feed", dict(at=now, books=latest,
+            k: q[k] for k in ("ts", "spot_ts", "strike", "expiry", "ask", "bid", "aq", "bq", "lot")}
+    lab.put(db, "index_feed", dict(at=now, received=received, books=latest,
             status="Connected" if rows else "Waiting for aligned quotes"))
     db.commit()
 
 
+def persist(db, stop, rows, backlog, received):
+    # Keep the dequeued batch until commit. A retry never gets a new receipt.
+    while not stop.is_set():
+        try:
+            record(db, rows, backlog, received)
+            return
+        except lab.sqlite3.OperationalError as exc:
+            db.rollback()
+            if getattr(exc, "sqlite_errorcode", 0) & 255 not in (
+                    lab.sqlite3.SQLITE_BUSY, lab.sqlite3.SQLITE_LOCKED):
+                raise
+            log.warning("Index recorder retry (%s)", lab.failure(exc))
+            stop.wait(.2)
+
+
 def consume(root, stop, pending):
     with closing(lab.connect(root)) as db:
+        db.execute("PRAGMA busy_timeout=1500")
         while not stop.is_set():
             try:
                 received, rows = pending.get(timeout=1)
@@ -153,22 +174,22 @@ def consume(root, stop, pending):
                 continue
             try:
                 backlog = []
-                for _ in range(pending.qsize()):
+                for _ in range(min(19, pending.qsize())):
                     try:
                         sample = pending.get_nowait()
                     except queue.Empty:
                         break
                     backlog.append((received, rows))
                     received, rows = sample
-                record(db, rows, backlog, received)
+                persist(db, stop, rows, backlog, received)
             except Exception as exc:
                 db.rollback()
-                log.warning("Index observation missed (%s)", type(exc).__name__)
+                log.warning("Index observation missed (%s)", lab.failure(exc))
 
 
 def run(root, stop):
     from .index_chart import publish
-    pending = queue.Queue(maxsize=80)
+    pending = queue.Queue(maxsize=480)
     threading.Thread(target=consume, args=(root,stop,pending), daemon=True,
                      name="IndexPaperRecorder").start()
     spots = {}
@@ -185,7 +206,7 @@ def run(root, stop):
                     continue
                 received = time.time()
                 publish([q for q in rows if not q.get("exit_only")])
-                # Buffer about two minutes of observations without blocking quotes.
+                # Twelve minutes at normal cadence. Never backdate an alert.
                 if pending.full():
                     try:
                         pending.get_nowait()
@@ -193,9 +214,14 @@ def run(root, stop):
                     except queue.Empty:
                         pass
                 pending.put_nowait((received, rows))
+            except (brokers.requests.Timeout, brokers.requests.ConnectionError) as exc:
+                # The normal cadence already rate-limits requests. Do not block
+                # the collector on SQLite or add 15 seconds to a transport failure.
+                log.warning("Index quote check missed (%s)", lab.failure(exc))
+                stop.wait(0.5)
             except Exception as exc:
                 db.rollback()
-                log.warning("Index quote check missed (%s)", type(exc).__name__)
+                log.warning("Index quote check missed (%s)", lab.failure(exc))
                 try:
                     lab.put(db, "index_feed", dict(at=time.time(), books={}, status="Quote request failed"))
                     db.commit()

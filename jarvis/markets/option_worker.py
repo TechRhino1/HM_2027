@@ -77,6 +77,24 @@ def messages(root, stop):
             stop.wait(3)
 
 
+def session_clock(root, stop):
+    """Do not tie the 90-second freshness check to chain downloads or metrics."""
+    with closing(lab.connect(root)) as db:
+        while not stop.is_set():
+            try:
+                opened = lab.session_window(time.time()) and feeds.session("IN")["open"]
+                now = time.time()
+                with db:
+                    lab.put(db, "market", bool(opened and lab.session_window(now)))
+                    lab.put(db, "session_checked", now)
+            except Exception as exc:
+                db.rollback()
+                log.warning("Options session refresh failed (%s)", lab.failure(exc))
+                stop.wait(3)
+                continue
+            stop.wait(25)
+
+
 def run(root, stop):
     with closing(lab.connect(root)) as db:
         if not lab.get(db, "seeded"):
@@ -96,6 +114,8 @@ def run(root, stop):
                         )
             lab.put(db, "seeded", True)
             db.commit()
+        threading.Thread(target=session_clock, args=(root, stop), daemon=True,
+                         name="OptionsSessionClock").start()
         threading.Thread(
             target=messages, args=(root, stop), daemon=True, name="OptionJournal"
         ).start()
@@ -115,12 +135,8 @@ def run(root, stop):
         while not stop.is_set():
             try:
                 now = time.time()
-                if now - last_check > 30 or (session["open"] and not lab.session_window(now)):
-                    session = feeds.session("IN") if lab.session_window(now) else {"open": False}
-                    now = time.time()
-                    session["open"] = bool(session["open"] and lab.session_window(now))
-                    lab.put(db, "market", session["open"])
-                    lab.put(db, "session_checked", now)
+                if now - last_check > 30 or session["open"] != lab.session_current(db, now):
+                    session = {"open": lab.session_current(db, now)}
                     if not session["open"]:
                         health = dict(at=now, session="Closed", fresh=0, books=0,
                                       scanned=len(seen), last_error=None)
@@ -285,9 +301,9 @@ def run(root, stop):
                 db.commit()
             except Exception as exc:
                 db.rollback()
-                health.update(at=time.time(), last_error=type(exc).__name__)
+                health.update(at=time.time(), last_error=lab.failure(exc))
                 safe_status(db, "health", health)
-                log.warning("India option observation missed (%s)", type(exc).__name__)
+                log.warning("India option observation missed (%s)", lab.failure(exc))
                 stop.wait(2)
             stop.wait(1)
 

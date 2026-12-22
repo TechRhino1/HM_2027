@@ -29,6 +29,8 @@ def connect(root):
     root.mkdir(exist_ok=True, parents=True)
     db = sqlite3.connect(root / "options-v1.sqlite", timeout=8)
     db.row_factory = sqlite3.Row
+    db.execute("PRAGMA busy_timeout=15000")
+    db.execute("PRAGMA cache_size=-16384")
     if db.execute("PRAGMA user_version").fetchone()[0] == 2:
         return db
     db.executescript("""
@@ -59,6 +61,15 @@ def connect(root):
 def get(db, key, default=None):
     row = db.execute("SELECT body FROM kv WHERE k=?", (key,)).fetchone()
     return json.loads(row[0]) if row else default
+
+
+def failure(exc):
+    # Never log credential-bearing request URLs or request headers.
+    if isinstance(exc, sqlite3.Error):
+        import traceback
+        frame = traceback.extract_tb(exc.__traceback__)[-1]
+        return f"{getattr(exc, 'sqlite_errorname', type(exc).__name__)} in {frame.name}:{frame.lineno}"
+    return type(exc).__name__
 
 
 def put(db, key, data):
@@ -609,8 +620,16 @@ def ingest(db, quotes, now, mode="forward", session=True, *, backlog=()):
             (now - MAX_AGE, *paths)):
         if (r["k"] in paths or now > r["deadline"] + MAX_AGE
                 or (r["state"] == "pending" and now > r["expires"])):
+            before = r["state"], r["last"]
             advance_path(db, r, paths[r["k"]], now)
-            save(db, r)
+            if before == (r["state"], r["last"]):
+                continue
+            if before[0] == r["state"]:
+                # Keep the active/state indexes untouched for a price update.
+                db.execute("UPDATE trials SET body=? WHERE id=?",
+                           (json.dumps(r, allow_nan=False), r["id"]))
+            else:
+                save(db, r)
             if r["state"] in ("closed", "missed", "gap") and experiments.eligible(r):
                 outcomes[r["id"]] = r
     experiments.record(db, now, outcomes=outcomes)
@@ -750,8 +769,8 @@ def _signals(db, pool, now, settings, mode):
         selector = "/".join(best["family"].split("/")[:5]) + "/selector"
         prior = read(
             db,
-            "SELECT body FROM trials WHERE state='closed' AND family LIKE ? AND json_extract(body,'$.selected')=1",
-            (selector.rsplit("/", 1)[0] + "/%",),
+            "SELECT body FROM trials INDEXED BY results WHERE state='closed' AND family GLOB ? AND json_extract(body,'$.selected')=1",
+            (selector.rsplit("/", 1)[0] + "/*",),
         )
         verified = gate(db, selector, prior, now)
         best["buy"] = bool(
