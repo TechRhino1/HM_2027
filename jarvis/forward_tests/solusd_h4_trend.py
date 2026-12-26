@@ -131,11 +131,15 @@ class SOLUSDTrendH4ForwardTest:
             sig = evaluate(df)
             if sig["entry"] == 0 or self._has_open() or self._halted():
                 return
-            self._enter(sig["entry"], sig["close"], sig["atr"])
+            from .session_trials import released, SOL
+            if released(self.orch, SOL):
+                self._enter(sig["entry"], sig["close"], sig["atr"], confirmed_bars=df)
+            else:
+                self._enter(sig["entry"], sig["close"], sig["atr"])
         except Exception as e:
             logger.warning("Forward test %s step failed: %s", TAG, e)
 
-    def _enter(self, side: int, close: float, atr: float) -> None:
+    def _enter(self, side: int, close: float, atr: float, confirmed_bars=None) -> None:
         from jarvis.config.settings import SETTINGS
         from jarvis.data.symbol_registry import resolve
         from jarvis.forward_tests.base import gated_forward_entry
@@ -158,6 +162,17 @@ class SOLUSDTrendH4ForwardTest:
 
         ref = float(tick["ask"] if side == 1 else tick["bid"])
         sl_dist = min(STOP_ATR * atr, ref * SL_CAP_PCT) + spread_dist
+        if confirmed_bars is not None:
+            import MetaTrader5 as mt
+            from jarvis.execution.broker_lock import locked
+            from .session_trials import SOL, financing, sol_filter
+            if (self.orch.mode != "demo" or client.resolve_symbol_name(SYMBOL) != SOL
+                    or not 0 <= tick.get("age_s", 1e9) <= 10):
+                return
+            daily = financing(locked(mt.symbol_info, SOL), side)
+            if not sol_filter(confirmed_bars, side, sl_dist, spread_dist, daily):
+                logger.info("%s validated trend/cost filter skipped signal", TAG)
+                return
         digits = int(getattr(reg, "digits", 2) or 2)
         stop = round(ref - sl_dist if side == 1 else ref + sl_dist, digits)
         tp = round(ref + sl_dist * TP_RR if side == 1 else ref - sl_dist * TP_RR, digits)
@@ -180,7 +195,7 @@ class SOLUSDTrendH4ForwardTest:
             return
         res = gated_forward_entry(
             self.orch, SYMBOL, order, lots, stop, tp, ref,
-            comment=TAG, style=STYLE, strategy=STRATEGY,
+            comment=TAG if confirmed_bars is None else TAG+"_C", style=STYLE, strategy=STRATEGY,
         )
         logger.info("%s %s %.2f lots @~%.2f SL=%.2f TP=%.2f: %s", TAG, order, lots, ref, stop, tp, res)
         if res and res.get("status") in ("FILLED", "PARTIAL", "POSITION_CONFIRMED"):

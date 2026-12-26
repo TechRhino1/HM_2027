@@ -2,7 +2,7 @@
 
 HM Algo connects to MetaTrader 5, evaluates trading signals, applies account and execution checks, and serves a local dashboard. It also runs independent strategy tests and offline historical comparisons.
 
-**21 December 2026 · Demo evaluation**
+**27 December 2026 · Demo evaluation**
 Profitability remains unproven. The [24-symbol study](reports/hourly_selection/report.md) recorded **−7.61R** across 856 qualifying simulated trades after spread costs and **−25.70R** at twice the spread. Keep the system on a demo account.
 
 ## Start a demo session
@@ -22,6 +22,35 @@ $env:JARVIS_CONFIRM_LIVE = "0"
 Confirm the startup log says **DEMO** and check the account in MT5. Open [the dashboard](http://127.0.0.1:8501). The commands disable automatic remote tunnels for this session. Set those environment variables again in a new shell.
 
 **Optional Gemini setup.** If you do not already have a local `.env`, copy [the example](.env.example) to `.env` in the repository root. Set `GEMINI_API_KEY` there and restart the engine. Keep credentials out of Git, logs and screenshots. Without a provider key, the text features can fall back to rule-based output.
+
+## Paper observers and demo eligibility
+
+On Windows, starting HM in **demo mode** launches independent paper observers. The [observer guard](tools/research/observer_guard.py) checks the risk and session observers at startup and every minute. It attempts to start a reader if its snapshot is missing or more than 30 seconds old. Windows file locks prevent duplicate writers. HM must be running and the PC must be awake to collect quotes.
+
+| Paper comparison | What changes | Demo eligibility |
+| --- | --- | --- |
+| Gold Asia | Compare the 03:00 and 10:00 broker-time exits on the same long entry and initial stop. | At least 120 completed pairs. The early exit must also match or improve the mean and worst percentage outcome, with at most 60% of the original standard deviation. |
+| SOLUSD H4 | Keep the 20/50 EMA crossover and ADX threshold of 20. Require agreement with the 200 EMA, spread within 10% of initial risk and spread plus five days of estimated financing within 20%. | At least 60 closes and 30 entry dates per version. Five days is a cost estimate, not a timed exit. |
+| Gold and BTCUSD H1 | Test six-hour confirmation for gold, volume and extension checks for BTCUSD, and a profit lock after a 1R move. | A separate [momentum protocol](reports/momentum_forward_protocol_dec26.md) applies. |
+| Gold volatility and BTCUSD activity | Compare a volatility exclusion and a higher tick-volume threshold with fixed exits. | [Research only](reports/risk_plan_dec27.md). These results cannot enable orders. |
+| Adaptive exits | Compare stop, trailing and invalidation methods across the scanner universe. | The [adaptive study](reports/adaptive/README.md) found no qualifying historical group. |
+
+**Gold Asia and SOLUSD** must beat their controls after stressed costs in both chronological halves, remain profitable without their best trade, and pass drawdown and statistical checks. An interruption over 60 seconds during an open paper path resets that symbol's comparison. The [session protocol](reports/session_trials_dec27.md) explains the costs and evidence rules.
+
+Paper readers never submit orders. The engine rechecks eligibility, demo account identity and quote freshness for new entries. Existing sizing, risk and strategy switches still apply. If evidence becomes stale or fails validation, future entries use the original rules. Open positions retain their original management.
+
+### Check observer health
+
+Run from the repository root. These commands read local snapshots without starting another observer.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m tools.research.session_forward --status
+.\.venv\Scripts\python.exe -B -m tools.research.momentum_forward --status
+```
+
+The second command also reports the independent volatility and volume research. Check snapshot age, quote status, open paths, gaps, closed counts and stressed results separately. A fresh observer can still be waiting for an eligible session. A zero count means no completed observations.
+
+In **Overview → Broker results**, compare rolling 24-hour and 48-hour realised results with current open P&L and the last close time. **Portfolio → Open positions** shows the adaptive paper comparison. Keep broker results separate from simulations. The [crypto session audit](reports/crypto_session_audit_dec27.md) and [risk comparison](reports/risk_review_dec27.csv) use historical prices.
 
 ## Advanced Indian Options AI
 
@@ -70,9 +99,10 @@ Run `python -B -m jarvis.markets.index_decision` to inspect the benchmark using 
 | Component | Scope | How to verify |
 | --- | --- | --- |
 | Main scanner | The [checked-in configuration](config/settings.json) allows USDCAD, uses H1 as its primary timeframe and disables practice mode. | Check scanner decisions and rejection reasons. A scan can finish without an order. |
-| Gold forward test | XAUUSD demo orders run independently of the scanner allowlist. | Look for `FT_GM12_XAUUSD` in broker comments and `FT_GM12` in logs. |
-| Gold Asia | Long only, with a scheduled exit at 10:00 broker time. The H1 strategy skips occupied symbols. | Look for `FT_GAS`. The 03:00 exit is a paper comparison. |
-| Bitcoin forward test | BTCUSD uses a session filter and independent demo orders. | Look for `FT_BM48_BTCUSD` and `FT_BM48`. |
+| Gold forward test | XAUUSD demo orders run independently of the scanner allowlist. | Original `FT_GM12_XAUUSD` or validated `FT_GM6L_XAUUSD`. |
+| Gold Asia | Long only. The H1 strategy skips occupied symbols. | `FT_GAS` exits at 10:00 broker time. Only validated `FT_GAS_03` trades use the 03:00 session exit. |
+| SOLUSD H4 | Trend crossover with the original stop and 4.5R target. | Original `FT_SOL_H4` or validated `FT_SOL_H4_C`. |
+| Bitcoin forward test | BTCUSD uses a session filter and independent demo orders. | Original `FT_BM48_BTCUSD` or validated `FT_BMVL_BTCUSD`. |
 | GER40 forward test | Five-minute volume breakouts with hourly trend confirmation. | Look for `FT_GV5_GER40` in broker comments and `FT_GV5` in logs. |
 | Offline research | The research scripts replay historical bars across a wider universe. | Count simulated results separately from MT5 fills and floating P&L. |
 

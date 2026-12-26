@@ -52,9 +52,13 @@ def explicit_demo(argv):
 def demo_identity():
     # Never import MT5 in the supervisor. Native initialization can block the GIL.
     try:
+        py = os.path.join(os.path.dirname(sys.executable), "python.exe")
+        if not os.path.exists(py):
+            py = sys.executable
         result = subprocess.run(
-            [sys.executable, "-B", "-m", "jarvis.common.demo_recovery"],
-            cwd=REPO_ROOT, capture_output=True, timeout=35, check=True, text=True)
+            [py, "-B", "-m", "jarvis.common.demo_recovery"],
+            cwd=REPO_ROOT, capture_output=True, timeout=35, check=True, text=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         ident = result.stdout.strip()
         if len(ident) == 64 and all(c in "0123456789abcdef" for c in ident):
             return ident

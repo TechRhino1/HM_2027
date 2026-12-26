@@ -51,6 +51,25 @@ def test_engine_position_closes_before_rollover():
     assert _closed_reasons(m) == ["ROLLOVER_FLATTEN"]
 
 
+def test_market_closed_retry_resumes_on_price_change_or_timeout(monkeypatch):
+    m = _monitor()
+    del m._execute_exit
+    m._layer_gate = MagicMock(return_value=True)
+    p = _pos(WINTER_ROLL)
+    now = [100.]
+    monkeypatch.setattr("jarvis.execution.position_monitor.time.monotonic", lambda: now[0])
+    close = m.mt5_client.close_position
+    close.return_value = {"status": "FAILED", "retcode": 10018}
+    for _ in range(2):
+        assert not m._execute_exit(p, "ROLLOVER_FLATTEN")
+    assert close.call_count == 1
+    p.current_price += 1
+    assert not m._execute_exit(p, "ROLLOVER_FLATTEN")
+    now[0] += 61
+    assert not m._execute_exit(p, "ROLLOVER_FLATTEN")
+    assert close.call_count == 3
+
+
 def test_no_close_well_before_rollover():
     m, now = _monitor(), WINTER_ROLL - timedelta(hours=3)
     _run(m, _pos(now - timedelta(hours=1)), now)

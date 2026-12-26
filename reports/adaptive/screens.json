@@ -1,0 +1,5897 @@
+{
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|BUY|adaptive": {
+  "train": {
+   "n": 62,
+   "days": 57,
+   "net": -3.801,
+   "base": 7.943,
+   "stress": -6.315,
+   "lower": -0.6043,
+   "dd": 6.563,
+   "base_dd": 4.22,
+   "wins": 18
+  },
+  "test": {
+   "n": 59,
+   "days": 58,
+   "net": -1.962,
+   "base": -10.316,
+   "stress": -4.711,
+   "lower": -0.1322,
+   "dd": 5.156,
+   "base_dd": 15.481,
+   "wins": 21
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|BUY|be_half": {
+  "train": {
+   "n": 62,
+   "days": 57,
+   "net": 5.648,
+   "base": 7.943,
+   "stress": 3.134,
+   "lower": -0.1381,
+   "dd": 4.296,
+   "base_dd": 4.22,
+   "wins": 31
+  },
+  "test": {
+   "n": 59,
+   "days": 58,
+   "net": -6.598,
+   "base": -10.316,
+   "stress": -9.346,
+   "lower": -0.044,
+   "dd": 11.763,
+   "base_dd": 15.481,
+   "wins": 22
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|BUY|be_one": {
+  "train": {
+   "n": 62,
+   "days": 57,
+   "net": 7.943,
+   "base": 7.943,
+   "stress": 5.429,
+   "lower": 0.0,
+   "dd": 4.22,
+   "base_dd": 4.22,
+   "wins": 36
+  },
+  "test": {
+   "n": 59,
+   "days": 58,
+   "net": -10.316,
+   "base": -10.316,
+   "stress": -13.064,
+   "lower": 0.0,
+   "dd": 15.481,
+   "base_dd": 15.481,
+   "wins": 24
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|BUY|cut_half": {
+  "train": {
+   "n": 62,
+   "days": 57,
+   "net": 10.028,
+   "base": 7.943,
+   "stress": 7.514,
+   "lower": -0.1262,
+   "dd": 3.36,
+   "base_dd": 4.22,
+   "wins": 32
+  },
+  "test": {
+   "n": 59,
+   "days": 58,
+   "net": -8.922,
+   "base": -10.316,
+   "stress": -11.671,
+   "lower": -0.1384,
+   "dd": 12.848,
+   "base_dd": 15.481,
+   "wins": 21
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|BUY|invalidation": {
+  "train": {
+   "n": 62,
+   "days": 57,
+   "net": -3.932,
+   "base": 7.943,
+   "stress": -6.446,
+   "lower": -0.6061,
+   "dd": 6.694,
+   "base_dd": 4.22,
+   "wins": 18
+  },
+  "test": {
+   "n": 59,
+   "days": 58,
+   "net": -1.962,
+   "base": -10.316,
+   "stress": -4.711,
+   "lower": -0.1322,
+   "dd": 5.156,
+   "base_dd": 15.481,
+   "wins": 21
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|BUY|lock_half": {
+  "train": {
+   "n": 62,
+   "days": 57,
+   "net": 4.306,
+   "base": 7.943,
+   "stress": 1.791,
+   "lower": -0.1899,
+   "dd": 4.888,
+   "base_dd": 4.22,
+   "wins": 40
+  },
+  "test": {
+   "n": 59,
+   "days": 58,
+   "net": -6.247,
+   "base": -10.316,
+   "stress": -8.995,
+   "lower": -0.0767,
+   "dd": 10.999,
+   "base_dd": 15.481,
+   "wins": 31
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|BUY|lock_one": {
+  "train": {
+   "n": 62,
+   "days": 57,
+   "net": 6.364,
+   "base": 7.943,
+   "stress": 3.849,
+   "lower": -0.0818,
+   "dd": 4.772,
+   "base_dd": 4.22,
+   "wins": 36
+  },
+  "test": {
+   "n": 59,
+   "days": 58,
+   "net": -10.316,
+   "base": -10.316,
+   "stress": -13.064,
+   "lower": 0.0,
+   "dd": 15.481,
+   "base_dd": 15.481,
+   "wins": 24
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|BUY|staged": {
+  "train": {
+   "n": 62,
+   "days": 57,
+   "net": 2.867,
+   "base": 7.943,
+   "stress": 0.353,
+   "lower": -0.2357,
+   "dd": 6.245,
+   "base_dd": 4.22,
+   "wins": 40
+  },
+  "test": {
+   "n": 59,
+   "days": 58,
+   "net": -6.294,
+   "base": -10.316,
+   "stress": -9.043,
+   "lower": -0.0777,
+   "dd": 11.047,
+   "base_dd": 15.481,
+   "wins": 31
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|BUY|structure": {
+  "train": {
+   "n": 62,
+   "days": 57,
+   "net": 6.789,
+   "base": 7.943,
+   "stress": 4.275,
+   "lower": -0.1178,
+   "dd": 4.22,
+   "base_dd": 4.22,
+   "wins": 36
+  },
+  "test": {
+   "n": 59,
+   "days": 58,
+   "net": -9.784,
+   "base": -10.316,
+   "stress": -12.532,
+   "lower": -0.0205,
+   "dd": 15.36,
+   "base_dd": 15.481,
+   "wins": 24
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|SELL|adaptive": {
+  "train": {
+   "n": 49,
+   "days": 41,
+   "net": -7.075,
+   "base": -9.69,
+   "stress": -9.103,
+   "lower": -0.4174,
+   "dd": 9.21,
+   "base_dd": 11.719,
+   "wins": 11
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": -6.547,
+   "base": 1.914,
+   "stress": -9.474,
+   "lower": -0.4746,
+   "dd": 9.541,
+   "base_dd": 11.86,
+   "wins": 20
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|SELL|be_half": {
+  "train": {
+   "n": 49,
+   "days": 41,
+   "net": -6.733,
+   "base": -9.69,
+   "stress": -8.762,
+   "lower": -0.147,
+   "dd": 8.762,
+   "base_dd": 11.719,
+   "wins": 17
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": -1.393,
+   "base": 1.914,
+   "stress": -4.319,
+   "lower": -0.199,
+   "dd": 12.157,
+   "base_dd": 11.86,
+   "wins": 20
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|SELL|be_one": {
+  "train": {
+   "n": 49,
+   "days": 41,
+   "net": -9.69,
+   "base": -9.69,
+   "stress": -11.719,
+   "lower": 0.0,
+   "dd": 11.719,
+   "base_dd": 11.719,
+   "wins": 19
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": 1.914,
+   "base": 1.914,
+   "stress": -1.012,
+   "lower": 0.0,
+   "dd": 11.86,
+   "base_dd": 11.86,
+   "wins": 29
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|SELL|cut_half": {
+  "train": {
+   "n": 49,
+   "days": 41,
+   "net": -9.725,
+   "base": -9.69,
+   "stress": -11.754,
+   "lower": -0.3551,
+   "dd": 11.754,
+   "base_dd": 11.719,
+   "wins": 13
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": -8.294,
+   "base": 1.914,
+   "stress": -11.221,
+   "lower": -0.4347,
+   "dd": 14.672,
+   "base_dd": 11.86,
+   "wins": 19
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|SELL|invalidation": {
+  "train": {
+   "n": 49,
+   "days": 41,
+   "net": -7.075,
+   "base": -9.69,
+   "stress": -9.103,
+   "lower": -0.4174,
+   "dd": 9.21,
+   "base_dd": 11.719,
+   "wins": 11
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": -6.233,
+   "base": 1.914,
+   "stress": -9.159,
+   "lower": -0.4695,
+   "dd": 9.463,
+   "base_dd": 11.86,
+   "wins": 20
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|SELL|lock_half": {
+  "train": {
+   "n": 49,
+   "days": 41,
+   "net": -5.133,
+   "base": -9.69,
+   "stress": -7.162,
+   "lower": -0.1277,
+   "dd": 7.256,
+   "base_dd": 11.719,
+   "wins": 25
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": 0.025,
+   "base": 1.914,
+   "stress": -2.902,
+   "lower": -0.1834,
+   "dd": 10.445,
+   "base_dd": 11.86,
+   "wins": 35
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|SELL|lock_one": {
+  "train": {
+   "n": 49,
+   "days": 41,
+   "net": -9.69,
+   "base": -9.69,
+   "stress": -11.719,
+   "lower": 0.0,
+   "dd": 11.719,
+   "base_dd": 11.719,
+   "wins": 19
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": 0.757,
+   "base": 1.914,
+   "stress": -2.169,
+   "lower": -0.0636,
+   "dd": 11.86,
+   "base_dd": 11.86,
+   "wins": 29
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|SELL|staged": {
+  "train": {
+   "n": 49,
+   "days": 41,
+   "net": -4.263,
+   "base": -9.69,
+   "stress": -6.292,
+   "lower": -0.1088,
+   "dd": 6.386,
+   "base_dd": 11.719,
+   "wins": 25
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": -1.129,
+   "base": 1.914,
+   "stress": -4.055,
+   "lower": -0.2103,
+   "dd": 10.38,
+   "base_dd": 11.86,
+   "wins": 35
+  },
+  "enabled": false
+ },
+ "AUDUSD|DAY_TRADING|TREND_FOLLOWING|SELL|structure": {
+  "train": {
+   "n": 49,
+   "days": 41,
+   "net": -10.559,
+   "base": -9.69,
+   "stress": -12.588,
+   "lower": -0.0893,
+   "dd": 12.588,
+   "base_dd": 11.719,
+   "wins": 19
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": -1.454,
+   "base": 1.914,
+   "stress": -4.38,
+   "lower": -0.1507,
+   "dd": 12.184,
+   "base_dd": 11.86,
+   "wins": 29
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|BUY|adaptive": {
+  "train": {
+   "n": 164,
+   "days": 107,
+   "net": -12.648,
+   "base": -10.504,
+   "stress": -17.093,
+   "lower": -0.5095,
+   "dd": 17.317,
+   "base_dd": 20.533,
+   "wins": 54
+  },
+  "test": {
+   "n": 163,
+   "days": 110,
+   "net": -5.852,
+   "base": -17.374,
+   "stress": -9.333,
+   "lower": -0.329,
+   "dd": 10.88,
+   "base_dd": 23.002,
+   "wins": 57
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|BUY|be_half": {
+  "train": {
+   "n": 164,
+   "days": 107,
+   "net": -12.609,
+   "base": -10.504,
+   "stress": -17.055,
+   "lower": -0.3049,
+   "dd": 18.226,
+   "base_dd": 20.533,
+   "wins": 35
+  },
+  "test": {
+   "n": 163,
+   "days": 110,
+   "net": -7.905,
+   "base": -17.374,
+   "stress": -11.386,
+   "lower": -0.159,
+   "dd": 16.012,
+   "base_dd": 23.002,
+   "wins": 41
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|BUY|be_one": {
+  "train": {
+   "n": 164,
+   "days": 107,
+   "net": -9.875,
+   "base": -10.504,
+   "stress": -14.32,
+   "lower": -0.1692,
+   "dd": 20.873,
+   "base_dd": 20.533,
+   "wins": 50
+  },
+  "test": {
+   "n": 163,
+   "days": 110,
+   "net": -11.574,
+   "base": -17.374,
+   "stress": -15.054,
+   "lower": -0.0898,
+   "dd": 17.202,
+   "base_dd": 23.002,
+   "wins": 53
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|BUY|cut_half": {
+  "train": {
+   "n": 164,
+   "days": 107,
+   "net": -16.733,
+   "base": -10.504,
+   "stress": -21.179,
+   "lower": -0.3988,
+   "dd": 24.674,
+   "base_dd": 20.533,
+   "wins": 38
+  },
+  "test": {
+   "n": 163,
+   "days": 110,
+   "net": -13.539,
+   "base": -17.374,
+   "stress": -17.02,
+   "lower": -0.2426,
+   "dd": 17.57,
+   "base_dd": 23.002,
+   "wins": 40
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|BUY|invalidation": {
+  "train": {
+   "n": 164,
+   "days": 107,
+   "net": -9.926,
+   "base": -10.504,
+   "stress": -14.372,
+   "lower": -0.4781,
+   "dd": 14.595,
+   "base_dd": 20.533,
+   "wins": 51
+  },
+  "test": {
+   "n": 163,
+   "days": 110,
+   "net": -8.563,
+   "base": -17.374,
+   "stress": -12.044,
+   "lower": -0.3563,
+   "dd": 12.915,
+   "base_dd": 23.002,
+   "wins": 55
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|BUY|lock_half": {
+  "train": {
+   "n": 164,
+   "days": 107,
+   "net": -14.445,
+   "base": -10.504,
+   "stress": -18.891,
+   "lower": -0.3866,
+   "dd": 19.325,
+   "base_dd": 20.533,
+   "wins": 95
+  },
+  "test": {
+   "n": 163,
+   "days": 110,
+   "net": -16.384,
+   "base": -17.374,
+   "stress": -19.865,
+   "lower": -0.3032,
+   "dd": 23.195,
+   "base_dd": 23.002,
+   "wins": 94
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|BUY|lock_one": {
+  "train": {
+   "n": 164,
+   "days": 107,
+   "net": -10.377,
+   "base": -10.504,
+   "stress": -14.823,
+   "lower": -0.2648,
+   "dd": 19.584,
+   "base_dd": 20.533,
+   "wins": 75
+  },
+  "test": {
+   "n": 163,
+   "days": 110,
+   "net": -10.716,
+   "base": -17.374,
+   "stress": -14.197,
+   "lower": -0.1512,
+   "dd": 16.13,
+   "base_dd": 23.002,
+   "wins": 74
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|BUY|staged": {
+  "train": {
+   "n": 164,
+   "days": 107,
+   "net": -19.143,
+   "base": -10.504,
+   "stress": -23.589,
+   "lower": -0.4805,
+   "dd": 24.323,
+   "base_dd": 20.533,
+   "wins": 95
+  },
+  "test": {
+   "n": 163,
+   "days": 110,
+   "net": -11.224,
+   "base": -17.374,
+   "stress": -14.705,
+   "lower": -0.3332,
+   "dd": 17.07,
+   "base_dd": 23.002,
+   "wins": 94
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|BUY|structure": {
+  "train": {
+   "n": 164,
+   "days": 107,
+   "net": -18.438,
+   "base": -10.504,
+   "stress": -22.884,
+   "lower": -0.4256,
+   "dd": 26.402,
+   "base_dd": 20.533,
+   "wins": 75
+  },
+  "test": {
+   "n": 163,
+   "days": 110,
+   "net": -12.2,
+   "base": -17.374,
+   "stress": -15.68,
+   "lower": -0.2534,
+   "dd": 16.779,
+   "base_dd": 23.002,
+   "wins": 74
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|SELL|adaptive": {
+  "train": {
+   "n": 154,
+   "days": 96,
+   "net": -3.121,
+   "base": 15.553,
+   "stress": -7.276,
+   "lower": -0.8696,
+   "dd": 13.645,
+   "base_dd": 23.599,
+   "wins": 59
+  },
+  "test": {
+   "n": 155,
+   "days": 103,
+   "net": -12.206,
+   "base": -8.499,
+   "stress": -15.379,
+   "lower": -0.5149,
+   "dd": 17.153,
+   "base_dd": 28.422,
+   "wins": 50
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|SELL|be_half": {
+  "train": {
+   "n": 154,
+   "days": 96,
+   "net": 10.57,
+   "base": 15.553,
+   "stress": 6.415,
+   "lower": -0.4406,
+   "dd": 20.93,
+   "base_dd": 23.599,
+   "wins": 39
+  },
+  "test": {
+   "n": 155,
+   "days": 103,
+   "net": -10.687,
+   "base": -8.499,
+   "stress": -13.861,
+   "lower": -0.3588,
+   "dd": 20.797,
+   "base_dd": 28.422,
+   "wins": 34
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|SELL|be_one": {
+  "train": {
+   "n": 154,
+   "days": 96,
+   "net": 10.54,
+   "base": 15.553,
+   "stress": 6.385,
+   "lower": -0.304,
+   "dd": 24.282,
+   "base_dd": 23.599,
+   "wins": 48
+  },
+  "test": {
+   "n": 155,
+   "days": 103,
+   "net": -12.978,
+   "base": -8.499,
+   "stress": -16.152,
+   "lower": -0.2964,
+   "dd": 26.385,
+   "base_dd": 28.422,
+   "wins": 47
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|SELL|cut_half": {
+  "train": {
+   "n": 154,
+   "days": 96,
+   "net": -0.507,
+   "base": 15.553,
+   "stress": -4.662,
+   "lower": -0.6155,
+   "dd": 26.329,
+   "base_dd": 23.599,
+   "wins": 40
+  },
+  "test": {
+   "n": 155,
+   "days": 103,
+   "net": -13.673,
+   "base": -8.499,
+   "stress": -16.847,
+   "lower": -0.3879,
+   "dd": 27.695,
+   "base_dd": 28.422,
+   "wins": 36
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|SELL|invalidation": {
+  "train": {
+   "n": 154,
+   "days": 96,
+   "net": -1.397,
+   "base": 15.553,
+   "stress": -5.552,
+   "lower": -0.8352,
+   "dd": 14.779,
+   "base_dd": 23.599,
+   "wins": 52
+  },
+  "test": {
+   "n": 155,
+   "days": 103,
+   "net": -9.207,
+   "base": -8.499,
+   "stress": -12.38,
+   "lower": -0.5134,
+   "dd": 18.12,
+   "base_dd": 28.422,
+   "wins": 48
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|SELL|lock_half": {
+  "train": {
+   "n": 154,
+   "days": 96,
+   "net": 6.222,
+   "base": 15.553,
+   "stress": 2.067,
+   "lower": -0.5806,
+   "dd": 18.675,
+   "base_dd": 23.599,
+   "wins": 95
+  },
+  "test": {
+   "n": 155,
+   "days": 103,
+   "net": -11.781,
+   "base": -8.499,
+   "stress": -14.955,
+   "lower": -0.4144,
+   "dd": 18.41,
+   "base_dd": 28.422,
+   "wins": 90
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|SELL|lock_one": {
+  "train": {
+   "n": 154,
+   "days": 96,
+   "net": 2.553,
+   "base": 15.553,
+   "stress": -1.602,
+   "lower": -0.5284,
+   "dd": 26.282,
+   "base_dd": 23.599,
+   "wins": 75
+  },
+  "test": {
+   "n": 155,
+   "days": 103,
+   "net": -9.431,
+   "base": -8.499,
+   "stress": -12.604,
+   "lower": -0.2973,
+   "dd": 23.752,
+   "base_dd": 28.422,
+   "wins": 75
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|SELL|staged": {
+  "train": {
+   "n": 154,
+   "days": 96,
+   "net": -0.493,
+   "base": 15.553,
+   "stress": -4.648,
+   "lower": -0.7093,
+   "dd": 17.093,
+   "base_dd": 23.599,
+   "wins": 95
+  },
+  "test": {
+   "n": 155,
+   "days": 103,
+   "net": -12.217,
+   "base": -8.499,
+   "stress": -15.391,
+   "lower": -0.4387,
+   "dd": 19.721,
+   "base_dd": 28.422,
+   "wins": 90
+  },
+  "enabled": false
+ },
+ "BTCUSD|DAY_TRADING|TREND_PULLBACK|SELL|structure": {
+  "train": {
+   "n": 154,
+   "days": 96,
+   "net": 1.65,
+   "base": 15.553,
+   "stress": -2.505,
+   "lower": -0.6094,
+   "dd": 18.887,
+   "base_dd": 23.599,
+   "wins": 75
+  },
+  "test": {
+   "n": 155,
+   "days": 103,
+   "net": -1.475,
+   "base": -8.499,
+   "stress": -4.648,
+   "lower": -0.259,
+   "dd": 18.535,
+   "base_dd": 28.422,
+   "wins": 75
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|BUY|adaptive": {
+  "train": {
+   "n": 55,
+   "days": 43,
+   "net": -4.674,
+   "base": -3.51,
+   "stress": -5.99,
+   "lower": -0.5398,
+   "dd": 6.225,
+   "base_dd": 6.408,
+   "wins": 16
+  },
+  "test": {
+   "n": 88,
+   "days": 73,
+   "net": -2.85,
+   "base": 3.605,
+   "stress": -4.999,
+   "lower": -0.674,
+   "dd": 7.974,
+   "base_dd": 7.739,
+   "wins": 29
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|BUY|be_half": {
+  "train": {
+   "n": 55,
+   "days": 43,
+   "net": 1.033,
+   "base": -3.51,
+   "stress": -0.283,
+   "lower": -0.1125,
+   "dd": 4.517,
+   "base_dd": 6.408,
+   "wins": 22
+  },
+  "test": {
+   "n": 88,
+   "days": 73,
+   "net": 5.646,
+   "base": 3.605,
+   "stress": 3.496,
+   "lower": -0.1699,
+   "dd": 5.516,
+   "base_dd": 7.739,
+   "wins": 29
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|BUY|be_one": {
+  "train": {
+   "n": 55,
+   "days": 43,
+   "net": -1.205,
+   "base": -3.51,
+   "stress": -2.521,
+   "lower": -0.0606,
+   "dd": 4.494,
+   "base_dd": 6.408,
+   "wins": 24
+  },
+  "test": {
+   "n": 88,
+   "days": 73,
+   "net": 7.008,
+   "base": 3.605,
+   "stress": 4.859,
+   "lower": -0.1019,
+   "dd": 6.029,
+   "base_dd": 7.739,
+   "wins": 35
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|BUY|cut_half": {
+  "train": {
+   "n": 55,
+   "days": 43,
+   "net": -8.079,
+   "base": -3.51,
+   "stress": -9.395,
+   "lower": -0.4899,
+   "dd": 10.968,
+   "base_dd": 6.408,
+   "wins": 14
+  },
+  "test": {
+   "n": 88,
+   "days": 73,
+   "net": -1.499,
+   "base": 3.605,
+   "stress": -3.648,
+   "lower": -0.4601,
+   "dd": 9.691,
+   "base_dd": 7.739,
+   "wins": 28
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|BUY|invalidation": {
+  "train": {
+   "n": 55,
+   "days": 43,
+   "net": -4.365,
+   "base": -3.51,
+   "stress": -5.681,
+   "lower": -0.5247,
+   "dd": 5.916,
+   "base_dd": 6.408,
+   "wins": 14
+  },
+  "test": {
+   "n": 88,
+   "days": 73,
+   "net": -2.968,
+   "base": 3.605,
+   "stress": -5.117,
+   "lower": -0.6752,
+   "dd": 7.986,
+   "base_dd": 7.739,
+   "wins": 29
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|BUY|lock_half": {
+  "train": {
+   "n": 55,
+   "days": 43,
+   "net": -2.484,
+   "base": -3.51,
+   "stress": -3.8,
+   "lower": -0.2799,
+   "dd": 5.209,
+   "base_dd": 6.408,
+   "wins": 35
+  },
+  "test": {
+   "n": 88,
+   "days": 73,
+   "net": 2.448,
+   "base": 3.605,
+   "stress": 0.299,
+   "lower": -0.3365,
+   "dd": 5.808,
+   "base_dd": 7.739,
+   "wins": 53
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|BUY|lock_one": {
+  "train": {
+   "n": 55,
+   "days": 43,
+   "net": 0.631,
+   "base": -3.51,
+   "stress": -0.685,
+   "lower": -0.1186,
+   "dd": 3.741,
+   "base_dd": 6.408,
+   "wins": 30
+  },
+  "test": {
+   "n": 88,
+   "days": 73,
+   "net": 2.172,
+   "base": 3.605,
+   "stress": 0.023,
+   "lower": -0.3844,
+   "dd": 5.997,
+   "base_dd": 7.739,
+   "wins": 46
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|BUY|staged": {
+  "train": {
+   "n": 55,
+   "days": 43,
+   "net": 0.491,
+   "base": -3.51,
+   "stress": -0.825,
+   "lower": -0.3035,
+   "dd": 3.717,
+   "base_dd": 6.408,
+   "wins": 35
+  },
+  "test": {
+   "n": 88,
+   "days": 73,
+   "net": -2.8,
+   "base": 3.605,
+   "stress": -4.949,
+   "lower": -0.5337,
+   "dd": 8.011,
+   "base_dd": 7.739,
+   "wins": 53
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|BUY|structure": {
+  "train": {
+   "n": 55,
+   "days": 43,
+   "net": 3.863,
+   "base": -3.51,
+   "stress": 2.547,
+   "lower": -0.1685,
+   "dd": 4.046,
+   "base_dd": 6.408,
+   "wins": 31
+  },
+  "test": {
+   "n": 88,
+   "days": 73,
+   "net": 1.427,
+   "base": 3.605,
+   "stress": -0.722,
+   "lower": -0.486,
+   "dd": 8.519,
+   "base_dd": 7.739,
+   "wins": 46
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|SELL|adaptive": {
+  "train": {
+   "n": 85,
+   "days": 69,
+   "net": -5.423,
+   "base": 24.172,
+   "stress": -7.349,
+   "lower": -1.1725,
+   "dd": 7.755,
+   "base_dd": 13.429,
+   "wins": 21
+  },
+  "test": {
+   "n": 82,
+   "days": 69,
+   "net": -4.813,
+   "base": -10.158,
+   "stress": -6.276,
+   "lower": -0.4157,
+   "dd": 6.806,
+   "base_dd": 18.587,
+   "wins": 26
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|SELL|be_half": {
+  "train": {
+   "n": 85,
+   "days": 69,
+   "net": 9.336,
+   "base": 24.172,
+   "stress": 7.411,
+   "lower": -0.6962,
+   "dd": 10.307,
+   "base_dd": 13.429,
+   "wins": 24
+  },
+  "test": {
+   "n": 82,
+   "days": 69,
+   "net": -7.984,
+   "base": -10.158,
+   "stress": -9.447,
+   "lower": -0.2487,
+   "dd": 13.278,
+   "base_dd": 18.587,
+   "wins": 17
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|SELL|be_one": {
+  "train": {
+   "n": 85,
+   "days": 69,
+   "net": 22.66,
+   "base": 24.172,
+   "stress": 20.735,
+   "lower": -0.1887,
+   "dd": 12.163,
+   "base_dd": 13.429,
+   "wins": 34
+  },
+  "test": {
+   "n": 82,
+   "days": 69,
+   "net": -7.686,
+   "base": -10.158,
+   "stress": -9.149,
+   "lower": -0.1149,
+   "dd": 19.047,
+   "base_dd": 18.587,
+   "wins": 27
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|SELL|cut_half": {
+  "train": {
+   "n": 85,
+   "days": 69,
+   "net": 11.595,
+   "base": 24.172,
+   "stress": 9.669,
+   "lower": -0.646,
+   "dd": 10.419,
+   "base_dd": 13.429,
+   "wins": 28
+  },
+  "test": {
+   "n": 82,
+   "days": 69,
+   "net": -11.402,
+   "base": -10.158,
+   "stress": -12.865,
+   "lower": -0.2976,
+   "dd": 17.301,
+   "base_dd": 18.587,
+   "wins": 22
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|SELL|invalidation": {
+  "train": {
+   "n": 85,
+   "days": 69,
+   "net": -5.52,
+   "base": 24.172,
+   "stress": -7.446,
+   "lower": -1.1681,
+   "dd": 9.004,
+   "base_dd": 13.429,
+   "wins": 19
+  },
+  "test": {
+   "n": 82,
+   "days": 69,
+   "net": -5.09,
+   "base": -10.158,
+   "stress": -6.553,
+   "lower": -0.4174,
+   "dd": 7.084,
+   "base_dd": 18.587,
+   "wins": 24
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|SELL|lock_half": {
+  "train": {
+   "n": 85,
+   "days": 69,
+   "net": 11.3,
+   "base": 24.172,
+   "stress": 9.374,
+   "lower": -0.6615,
+   "dd": 10.331,
+   "base_dd": 13.429,
+   "wins": 52
+  },
+  "test": {
+   "n": 82,
+   "days": 69,
+   "net": -3.395,
+   "base": -10.158,
+   "stress": -4.858,
+   "lower": -0.1969,
+   "dd": 9.834,
+   "base_dd": 18.587,
+   "wins": 51
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|SELL|lock_one": {
+  "train": {
+   "n": 85,
+   "days": 69,
+   "net": 21.812,
+   "base": 24.172,
+   "stress": 19.886,
+   "lower": -0.3309,
+   "dd": 9.645,
+   "base_dd": 13.429,
+   "wins": 44
+  },
+  "test": {
+   "n": 82,
+   "days": 69,
+   "net": -3.588,
+   "base": -10.158,
+   "stress": -5.051,
+   "lower": -0.1062,
+   "dd": 15.628,
+   "base_dd": 18.587,
+   "wins": 40
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|SELL|staged": {
+  "train": {
+   "n": 85,
+   "days": 69,
+   "net": 4.098,
+   "base": 24.172,
+   "stress": 2.172,
+   "lower": -0.8932,
+   "dd": 9.315,
+   "base_dd": 13.429,
+   "wins": 52
+  },
+  "test": {
+   "n": 82,
+   "days": 69,
+   "net": -2.194,
+   "base": -10.158,
+   "stress": -3.657,
+   "lower": -0.2679,
+   "dd": 8.562,
+   "base_dd": 18.587,
+   "wins": 51
+  },
+  "enabled": false
+ },
+ "BTCUSD|SWING|TREND_PULLBACK|SELL|structure": {
+  "train": {
+   "n": 85,
+   "days": 69,
+   "net": 4.723,
+   "base": 24.172,
+   "stress": 2.797,
+   "lower": -0.8485,
+   "dd": 12.635,
+   "base_dd": 13.429,
+   "wins": 44
+  },
+  "test": {
+   "n": 82,
+   "days": 69,
+   "net": 0.414,
+   "base": -10.158,
+   "stress": -1.049,
+   "lower": -0.1748,
+   "dd": 10.812,
+   "base_dd": 18.587,
+   "wins": 41
+  },
+  "enabled": false
+ },
+ "CA60|DAY_TRADING|TREND_PULLBACK|BUY|adaptive": {
+  "train": {
+   "n": 41,
+   "days": 40,
+   "net": -3.173,
+   "base": 0.434,
+   "stress": -5.938,
+   "lower": -0.3761,
+   "dd": 6.359,
+   "base_dd": 5.4,
+   "wins": 12
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": -12.305,
+   "base": -11.943,
+   "stress": -16.813,
+   "lower": -0.2279,
+   "dd": 17.033,
+   "base_dd": 16.487,
+   "wins": 14
+  },
+  "enabled": false
+ },
+ "CA60|DAY_TRADING|TREND_PULLBACK|BUY|be_half": {
+  "train": {
+   "n": 41,
+   "days": 40,
+   "net": -0.043,
+   "base": 0.434,
+   "stress": -2.809,
+   "lower": -0.1417,
+   "dd": 5.571,
+   "base_dd": 5.4,
+   "wins": 17
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": -10.936,
+   "base": -11.943,
+   "stress": -15.445,
+   "lower": -0.0408,
+   "dd": 15.711,
+   "base_dd": 16.487,
+   "wins": 22
+  },
+  "enabled": false
+ },
+ "CA60|DAY_TRADING|TREND_PULLBACK|BUY|be_one": {
+  "train": {
+   "n": 41,
+   "days": 40,
+   "net": 0.434,
+   "base": 0.434,
+   "stress": -2.332,
+   "lower": 0.0,
+   "dd": 5.4,
+   "base_dd": 5.4,
+   "wins": 19
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": -11.943,
+   "base": -11.943,
+   "stress": -16.451,
+   "lower": 0.0,
+   "dd": 16.487,
+   "base_dd": 16.487,
+   "wins": 23
+  },
+  "enabled": false
+ },
+ "CA60|DAY_TRADING|TREND_PULLBACK|BUY|cut_half": {
+  "train": {
+   "n": 41,
+   "days": 40,
+   "net": -1.603,
+   "base": 0.434,
+   "stress": -4.368,
+   "lower": -0.2504,
+   "dd": 5.995,
+   "base_dd": 5.4,
+   "wins": 16
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": -9.729,
+   "base": -11.943,
+   "stress": -14.237,
+   "lower": -0.1024,
+   "dd": 14.274,
+   "base_dd": 16.487,
+   "wins": 21
+  },
+  "enabled": false
+ },
+ "CA60|DAY_TRADING|TREND_PULLBACK|BUY|invalidation": {
+  "train": {
+   "n": 41,
+   "days": 40,
+   "net": -3.681,
+   "base": 0.434,
+   "stress": -6.447,
+   "lower": -0.4005,
+   "dd": 6.447,
+   "base_dd": 5.4,
+   "wins": 12
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": -12.672,
+   "base": -11.943,
+   "stress": -17.181,
+   "lower": -0.2362,
+   "dd": 17.401,
+   "base_dd": 16.487,
+   "wins": 13
+  },
+  "enabled": false
+ },
+ "CA60|DAY_TRADING|TREND_PULLBACK|BUY|lock_half": {
+  "train": {
+   "n": 41,
+   "days": 40,
+   "net": 0.557,
+   "base": 0.434,
+   "stress": -2.209,
+   "lower": -0.1363,
+   "dd": 5.4,
+   "base_dd": 5.4,
+   "wins": 20
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": -10.336,
+   "base": -11.943,
+   "stress": -14.845,
+   "lower": -0.0442,
+   "dd": 15.511,
+   "base_dd": 16.487,
+   "wins": 25
+  },
+  "enabled": false
+ },
+ "CA60|DAY_TRADING|TREND_PULLBACK|BUY|lock_one": {
+  "train": {
+   "n": 41,
+   "days": 40,
+   "net": 0.434,
+   "base": 0.434,
+   "stress": -2.332,
+   "lower": 0.0,
+   "dd": 5.4,
+   "base_dd": 5.4,
+   "wins": 19
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": -12.203,
+   "base": -11.943,
+   "stress": -16.711,
+   "lower": -0.0195,
+   "dd": 16.748,
+   "base_dd": 16.487,
+   "wins": 23
+  },
+  "enabled": false
+ },
+ "CA60|DAY_TRADING|TREND_PULLBACK|BUY|staged": {
+  "train": {
+   "n": 41,
+   "days": 40,
+   "net": 0.557,
+   "base": 0.434,
+   "stress": -2.209,
+   "lower": -0.1363,
+   "dd": 5.4,
+   "base_dd": 5.4,
+   "wins": 20
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": -10.597,
+   "base": -11.943,
+   "stress": -15.105,
+   "lower": -0.0458,
+   "dd": 15.772,
+   "base_dd": 16.487,
+   "wins": 25
+  },
+  "enabled": false
+ },
+ "CA60|DAY_TRADING|TREND_PULLBACK|BUY|structure": {
+  "train": {
+   "n": 41,
+   "days": 40,
+   "net": 0.536,
+   "base": 0.434,
+   "stress": -2.229,
+   "lower": -0.0133,
+   "dd": 5.4,
+   "base_dd": 5.4,
+   "wins": 19
+  },
+  "test": {
+   "n": 63,
+   "days": 60,
+   "net": -12.032,
+   "base": -11.943,
+   "stress": -16.54,
+   "lower": -0.0101,
+   "dd": 16.576,
+   "base_dd": 16.487,
+   "wins": 23
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|BUY|adaptive": {
+  "train": {
+   "n": 70,
+   "days": 55,
+   "net": -4.048,
+   "base": 1.123,
+   "stress": -6.56,
+   "lower": -0.4989,
+   "dd": 8.93,
+   "base_dd": 7.369,
+   "wins": 24
+  },
+  "test": {
+   "n": 74,
+   "days": 55,
+   "net": -3.912,
+   "base": -10.038,
+   "stress": -7.013,
+   "lower": -0.2979,
+   "dd": 9.961,
+   "base_dd": 17.169,
+   "wins": 23
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|BUY|be_half": {
+  "train": {
+   "n": 70,
+   "days": 55,
+   "net": 0.615,
+   "base": 1.123,
+   "stress": -1.896,
+   "lower": -0.1831,
+   "dd": 6.965,
+   "base_dd": 7.369,
+   "wins": 29
+  },
+  "test": {
+   "n": 74,
+   "days": 55,
+   "net": -6.249,
+   "base": -10.038,
+   "stress": -9.351,
+   "lower": -0.08,
+   "dd": 12.544,
+   "base_dd": 17.169,
+   "wins": 27
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|BUY|be_one": {
+  "train": {
+   "n": 70,
+   "days": 55,
+   "net": 1.123,
+   "base": 1.123,
+   "stress": -1.389,
+   "lower": 0.0,
+   "dd": 7.369,
+   "base_dd": 7.369,
+   "wins": 37
+  },
+  "test": {
+   "n": 74,
+   "days": 55,
+   "net": -10.038,
+   "base": -10.038,
+   "stress": -13.14,
+   "lower": 0.0,
+   "dd": 17.169,
+   "base_dd": 17.169,
+   "wins": 30
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|BUY|cut_half": {
+  "train": {
+   "n": 70,
+   "days": 55,
+   "net": 0.305,
+   "base": 1.123,
+   "stress": -2.207,
+   "lower": -0.2945,
+   "dd": 7.599,
+   "base_dd": 7.369,
+   "wins": 29
+  },
+  "test": {
+   "n": 74,
+   "days": 55,
+   "net": -4.673,
+   "base": -10.038,
+   "stress": -7.775,
+   "lower": -0.1315,
+   "dd": 8.796,
+   "base_dd": 17.169,
+   "wins": 25
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|BUY|invalidation": {
+  "train": {
+   "n": 70,
+   "days": 55,
+   "net": -4.316,
+   "base": 1.123,
+   "stress": -6.828,
+   "lower": -0.4994,
+   "dd": 9.209,
+   "base_dd": 7.369,
+   "wins": 21
+  },
+  "test": {
+   "n": 74,
+   "days": 55,
+   "net": -4.005,
+   "base": -10.038,
+   "stress": -7.107,
+   "lower": -0.2995,
+   "dd": 9.645,
+   "base_dd": 17.169,
+   "wins": 22
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|BUY|lock_half": {
+  "train": {
+   "n": 70,
+   "days": 55,
+   "net": -0.837,
+   "base": 1.123,
+   "stress": -3.348,
+   "lower": -0.2474,
+   "dd": 7.119,
+   "base_dd": 7.369,
+   "wins": 43
+  },
+  "test": {
+   "n": 74,
+   "days": 55,
+   "net": -11.348,
+   "base": -10.038,
+   "stress": -14.45,
+   "lower": -0.2837,
+   "dd": 16.741,
+   "base_dd": 17.169,
+   "wins": 37
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|BUY|lock_one": {
+  "train": {
+   "n": 70,
+   "days": 55,
+   "net": -0.169,
+   "base": 1.123,
+   "stress": -2.681,
+   "lower": -0.0644,
+   "dd": 8.158,
+   "base_dd": 7.369,
+   "wins": 37
+  },
+  "test": {
+   "n": 74,
+   "days": 55,
+   "net": -11.171,
+   "base": -10.038,
+   "stress": -14.273,
+   "lower": -0.0527,
+   "dd": 18.113,
+   "base_dd": 17.169,
+   "wins": 30
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|BUY|staged": {
+  "train": {
+   "n": 70,
+   "days": 55,
+   "net": 1.127,
+   "base": 1.123,
+   "stress": -1.385,
+   "lower": -0.2271,
+   "dd": 6.965,
+   "base_dd": 7.369,
+   "wins": 43
+  },
+  "test": {
+   "n": 74,
+   "days": 55,
+   "net": -10.885,
+   "base": -10.038,
+   "stress": -13.986,
+   "lower": -0.2779,
+   "dd": 16.699,
+   "base_dd": 17.169,
+   "wins": 37
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|BUY|structure": {
+  "train": {
+   "n": 70,
+   "days": 55,
+   "net": 1.121,
+   "base": 1.123,
+   "stress": -1.391,
+   "lower": -0.0901,
+   "dd": 7.077,
+   "base_dd": 7.369,
+   "wins": 37
+  },
+  "test": {
+   "n": 74,
+   "days": 55,
+   "net": -7.727,
+   "base": -10.038,
+   "stress": -10.829,
+   "lower": -0.0164,
+   "dd": 15.939,
+   "base_dd": 17.169,
+   "wins": 30
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|SELL|adaptive": {
+  "train": {
+   "n": 76,
+   "days": 60,
+   "net": -14.168,
+   "base": -6.43,
+   "stress": -17.268,
+   "lower": -0.5131,
+   "dd": 17.49,
+   "base_dd": 15.146,
+   "wins": 22
+  },
+  "test": {
+   "n": 100,
+   "days": 73,
+   "net": -8.893,
+   "base": 12.607,
+   "stress": -13.137,
+   "lower": -0.6481,
+   "dd": 14.46,
+   "base_dd": 8.942,
+   "wins": 32
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|SELL|be_half": {
+  "train": {
+   "n": 76,
+   "days": 60,
+   "net": -6.293,
+   "base": -6.43,
+   "stress": -9.393,
+   "lower": -0.1976,
+   "dd": 12.233,
+   "base_dd": 15.146,
+   "wins": 26
+  },
+  "test": {
+   "n": 100,
+   "days": 73,
+   "net": 4.421,
+   "base": 12.607,
+   "stress": 0.177,
+   "lower": -0.2464,
+   "dd": 10.365,
+   "base_dd": 8.942,
+   "wins": 46
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|SELL|be_one": {
+  "train": {
+   "n": 76,
+   "days": 60,
+   "net": -6.43,
+   "base": -6.43,
+   "stress": -9.53,
+   "lower": 0.0,
+   "dd": 15.146,
+   "base_dd": 15.146,
+   "wins": 36
+  },
+  "test": {
+   "n": 100,
+   "days": 73,
+   "net": 12.607,
+   "base": 12.607,
+   "stress": 8.363,
+   "lower": 0.0,
+   "dd": 8.942,
+   "base_dd": 8.942,
+   "wins": 59
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|SELL|cut_half": {
+  "train": {
+   "n": 76,
+   "days": 60,
+   "net": -8.434,
+   "base": -6.43,
+   "stress": -11.534,
+   "lower": -0.2967,
+   "dd": 13.979,
+   "base_dd": 15.146,
+   "wins": 24
+  },
+  "test": {
+   "n": 100,
+   "days": 73,
+   "net": 1.262,
+   "base": 12.607,
+   "stress": -2.982,
+   "lower": -0.4485,
+   "dd": 8.793,
+   "base_dd": 8.942,
+   "wins": 44
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|SELL|invalidation": {
+  "train": {
+   "n": 76,
+   "days": 60,
+   "net": -14.904,
+   "base": -6.43,
+   "stress": -18.005,
+   "lower": -0.5204,
+   "dd": 18.186,
+   "base_dd": 15.146,
+   "wins": 20
+  },
+  "test": {
+   "n": 100,
+   "days": 73,
+   "net": -7.681,
+   "base": 12.607,
+   "stress": -11.925,
+   "lower": -0.626,
+   "dd": 13.185,
+   "base_dd": 8.942,
+   "wins": 32
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|SELL|lock_half": {
+  "train": {
+   "n": 76,
+   "days": 60,
+   "net": -7.099,
+   "base": -6.43,
+   "stress": -10.2,
+   "lower": -0.2476,
+   "dd": 12.488,
+   "base_dd": 15.146,
+   "wins": 44
+  },
+  "test": {
+   "n": 100,
+   "days": 73,
+   "net": 3.634,
+   "base": 12.607,
+   "stress": -0.61,
+   "lower": -0.2563,
+   "dd": 9.575,
+   "base_dd": 8.942,
+   "wins": 62
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|SELL|lock_one": {
+  "train": {
+   "n": 76,
+   "days": 60,
+   "net": -7.247,
+   "base": -6.43,
+   "stress": -10.348,
+   "lower": -0.0408,
+   "dd": 15.659,
+   "base_dd": 15.146,
+   "wins": 36
+  },
+  "test": {
+   "n": 100,
+   "days": 73,
+   "net": 9.969,
+   "base": 12.607,
+   "stress": 5.725,
+   "lower": -0.082,
+   "dd": 8.942,
+   "base_dd": 8.942,
+   "wins": 59
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|SELL|staged": {
+  "train": {
+   "n": 76,
+   "days": 60,
+   "net": -6.612,
+   "base": -6.43,
+   "stress": -9.712,
+   "lower": -0.2404,
+   "dd": 12.313,
+   "base_dd": 15.146,
+   "wins": 44
+  },
+  "test": {
+   "n": 100,
+   "days": 73,
+   "net": 1.48,
+   "base": 12.607,
+   "stress": -2.764,
+   "lower": -0.3054,
+   "dd": 10.013,
+   "base_dd": 8.942,
+   "wins": 62
+  },
+  "enabled": false
+ },
+ "EURUSD|DAY_TRADING|TREND_PULLBACK|SELL|structure": {
+  "train": {
+   "n": 76,
+   "days": 60,
+   "net": -5.703,
+   "base": -6.43,
+   "stress": -8.803,
+   "lower": -0.0329,
+   "dd": 14.603,
+   "base_dd": 15.146,
+   "wins": 36
+  },
+  "test": {
+   "n": 100,
+   "days": 73,
+   "net": 9.812,
+   "base": 12.607,
+   "stress": 5.568,
+   "lower": -0.116,
+   "dd": 9.091,
+   "base_dd": 8.942,
+   "wins": 59
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|BUY|adaptive": {
+  "train": {
+   "n": 88,
+   "days": 67,
+   "net": -12.041,
+   "base": -15.282,
+   "stress": -14.64,
+   "lower": -0.3588,
+   "dd": 14.64,
+   "base_dd": 18.025,
+   "wins": 28
+  },
+  "test": {
+   "n": 88,
+   "days": 70,
+   "net": -4.366,
+   "base": -9.022,
+   "stress": -7.484,
+   "lower": -0.2807,
+   "dd": 8.652,
+   "base_dd": 16.184,
+   "wins": 26
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|BUY|be_half": {
+  "train": {
+   "n": 88,
+   "days": 67,
+   "net": -9.623,
+   "base": -15.282,
+   "stress": -12.222,
+   "lower": -0.0795,
+   "dd": 13.027,
+   "base_dd": 18.025,
+   "wins": 29
+  },
+  "test": {
+   "n": 88,
+   "days": 70,
+   "net": -7.238,
+   "base": -9.022,
+   "stress": -10.356,
+   "lower": -0.159,
+   "dd": 13.676,
+   "base_dd": 16.184,
+   "wins": 31
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|BUY|be_one": {
+  "train": {
+   "n": 88,
+   "days": 67,
+   "net": -15.282,
+   "base": -15.282,
+   "stress": -17.882,
+   "lower": 0.0,
+   "dd": 18.025,
+   "base_dd": 18.025,
+   "wins": 36
+  },
+  "test": {
+   "n": 88,
+   "days": 70,
+   "net": -9.022,
+   "base": -9.022,
+   "stress": -12.14,
+   "lower": 0.0,
+   "dd": 16.184,
+   "base_dd": 16.184,
+   "wins": 39
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|BUY|cut_half": {
+  "train": {
+   "n": 88,
+   "days": 67,
+   "net": -16.919,
+   "base": -15.282,
+   "stress": -19.518,
+   "lower": -0.3506,
+   "dd": 21.885,
+   "base_dd": 18.025,
+   "wins": 24
+  },
+  "test": {
+   "n": 88,
+   "days": 70,
+   "net": -12.05,
+   "base": -9.022,
+   "stress": -15.168,
+   "lower": -0.3225,
+   "dd": 16.894,
+   "base_dd": 16.184,
+   "wins": 29
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|BUY|invalidation": {
+  "train": {
+   "n": 88,
+   "days": 67,
+   "net": -11.993,
+   "base": -15.282,
+   "stress": -14.593,
+   "lower": -0.3487,
+   "dd": 14.593,
+   "base_dd": 18.025,
+   "wins": 25
+  },
+  "test": {
+   "n": 88,
+   "days": 70,
+   "net": -5.335,
+   "base": -9.022,
+   "stress": -8.453,
+   "lower": -0.2909,
+   "dd": 8.958,
+   "base_dd": 16.184,
+   "wins": 25
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|BUY|lock_half": {
+  "train": {
+   "n": 88,
+   "days": 67,
+   "net": -10.155,
+   "base": -15.282,
+   "stress": -12.755,
+   "lower": -0.1445,
+   "dd": 13.777,
+   "base_dd": 18.025,
+   "wins": 47
+  },
+  "test": {
+   "n": 88,
+   "days": 70,
+   "net": -5.771,
+   "base": -9.022,
+   "stress": -8.889,
+   "lower": -0.157,
+   "dd": 11.473,
+   "base_dd": 16.184,
+   "wins": 49
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|BUY|lock_one": {
+  "train": {
+   "n": 88,
+   "days": 67,
+   "net": -16.539,
+   "base": -15.282,
+   "stress": -19.139,
+   "lower": -0.0561,
+   "dd": 19.139,
+   "base_dd": 18.025,
+   "wins": 36
+  },
+  "test": {
+   "n": 88,
+   "days": 70,
+   "net": -10.191,
+   "base": -9.022,
+   "stress": -13.309,
+   "lower": -0.0428,
+   "dd": 17.352,
+   "base_dd": 16.184,
+   "wins": 39
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|BUY|staged": {
+  "train": {
+   "n": 88,
+   "days": 67,
+   "net": -10.362,
+   "base": -15.282,
+   "stress": -12.962,
+   "lower": -0.158,
+   "dd": 12.962,
+   "base_dd": 18.025,
+   "wins": 47
+  },
+  "test": {
+   "n": 88,
+   "days": 70,
+   "net": -5.053,
+   "base": -9.022,
+   "stress": -8.171,
+   "lower": -0.1539,
+   "dd": 12.378,
+   "base_dd": 16.184,
+   "wins": 49
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|BUY|structure": {
+  "train": {
+   "n": 88,
+   "days": 67,
+   "net": -16.897,
+   "base": -15.282,
+   "stress": -19.497,
+   "lower": -0.1123,
+   "dd": 19.497,
+   "base_dd": 18.025,
+   "wins": 36
+  },
+  "test": {
+   "n": 88,
+   "days": 70,
+   "net": -7.843,
+   "base": -9.022,
+   "stress": -10.96,
+   "lower": -0.0661,
+   "dd": 14.985,
+   "base_dd": 16.184,
+   "wins": 39
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|SELL|adaptive": {
+  "train": {
+   "n": 67,
+   "days": 50,
+   "net": -10.241,
+   "base": -0.483,
+   "stress": -12.198,
+   "lower": -0.7036,
+   "dd": 12.313,
+   "base_dd": 7.63,
+   "wins": 19
+  },
+  "test": {
+   "n": 92,
+   "days": 65,
+   "net": -9.382,
+   "base": 8.089,
+   "stress": -12.544,
+   "lower": -0.6676,
+   "dd": 12.818,
+   "base_dd": 4.546,
+   "wins": 32
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|SELL|be_half": {
+  "train": {
+   "n": 67,
+   "days": 50,
+   "net": -2.822,
+   "base": -0.483,
+   "stress": -4.778,
+   "lower": -0.25,
+   "dd": 9.279,
+   "base_dd": 7.63,
+   "wins": 27
+  },
+  "test": {
+   "n": 92,
+   "days": 65,
+   "net": 6.854,
+   "base": 8.089,
+   "stress": 3.692,
+   "lower": -0.2305,
+   "dd": 3.912,
+   "base_dd": 4.546,
+   "wins": 41
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|SELL|be_one": {
+  "train": {
+   "n": 67,
+   "days": 50,
+   "net": -0.483,
+   "base": -0.483,
+   "stress": -2.439,
+   "lower": 0.0,
+   "dd": 7.63,
+   "base_dd": 7.63,
+   "wins": 34
+  },
+  "test": {
+   "n": 92,
+   "days": 65,
+   "net": 8.089,
+   "base": 8.089,
+   "stress": 4.927,
+   "lower": 0.0,
+   "dd": 4.546,
+   "base_dd": 4.546,
+   "wins": 50
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|SELL|cut_half": {
+  "train": {
+   "n": 67,
+   "days": 50,
+   "net": -9.713,
+   "base": -0.483,
+   "stress": -11.669,
+   "lower": -0.5678,
+   "dd": 13.544,
+   "base_dd": 7.63,
+   "wins": 19
+  },
+  "test": {
+   "n": 92,
+   "days": 65,
+   "net": -3.703,
+   "base": 8.089,
+   "stress": -6.865,
+   "lower": -0.4995,
+   "dd": 9.839,
+   "base_dd": 4.546,
+   "wins": 36
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|SELL|invalidation": {
+  "train": {
+   "n": 67,
+   "days": 50,
+   "net": -11.784,
+   "base": -0.483,
+   "stress": -13.74,
+   "lower": -0.7255,
+   "dd": 13.856,
+   "base_dd": 7.63,
+   "wins": 17
+  },
+  "test": {
+   "n": 92,
+   "days": 65,
+   "net": -8.328,
+   "base": 8.089,
+   "stress": -11.49,
+   "lower": -0.6336,
+   "dd": 11.764,
+   "base_dd": 4.546,
+   "wins": 30
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|SELL|lock_half": {
+  "train": {
+   "n": 67,
+   "days": 50,
+   "net": -2.834,
+   "base": -0.483,
+   "stress": -4.79,
+   "lower": -0.2956,
+   "dd": 7.762,
+   "base_dd": 7.63,
+   "wins": 39
+  },
+  "test": {
+   "n": 92,
+   "days": 65,
+   "net": 5.557,
+   "base": 8.089,
+   "stress": 2.395,
+   "lower": -0.2759,
+   "dd": 3.272,
+   "base_dd": 4.546,
+   "wins": 59
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|SELL|lock_one": {
+  "train": {
+   "n": 67,
+   "days": 50,
+   "net": -1.404,
+   "base": -0.483,
+   "stress": -3.36,
+   "lower": -0.0641,
+   "dd": 8.551,
+   "base_dd": 7.63,
+   "wins": 34
+  },
+  "test": {
+   "n": 92,
+   "days": 65,
+   "net": 6.841,
+   "base": 8.089,
+   "stress": 3.679,
+   "lower": -0.0564,
+   "dd": 4.546,
+   "base_dd": 4.546,
+   "wins": 50
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|SELL|staged": {
+  "train": {
+   "n": 67,
+   "days": 50,
+   "net": -2.963,
+   "base": -0.483,
+   "stress": -4.919,
+   "lower": -0.3046,
+   "dd": 8.438,
+   "base_dd": 7.63,
+   "wins": 39
+  },
+  "test": {
+   "n": 92,
+   "days": 65,
+   "net": 5.507,
+   "base": 8.089,
+   "stress": 2.346,
+   "lower": -0.2793,
+   "dd": 3.272,
+   "base_dd": 4.546,
+   "wins": 59
+  },
+  "enabled": false
+ },
+ "GBPUSD|DAY_TRADING|TREND_PULLBACK|SELL|structure": {
+  "train": {
+   "n": 67,
+   "days": 50,
+   "net": 0.809,
+   "base": -0.483,
+   "stress": -1.148,
+   "lower": -0.0891,
+   "dd": 7.907,
+   "base_dd": 7.63,
+   "wins": 34
+  },
+  "test": {
+   "n": 92,
+   "days": 65,
+   "net": 7.44,
+   "base": 8.089,
+   "stress": 4.278,
+   "lower": -0.1013,
+   "dd": 6.144,
+   "base_dd": 4.546,
+   "wins": 50
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|BUY|adaptive": {
+  "train": {
+   "n": 106,
+   "days": 73,
+   "net": 4.143,
+   "base": 6.857,
+   "stress": 2.658,
+   "lower": -0.4181,
+   "dd": 4.797,
+   "base_dd": 10.72,
+   "wins": 54
+  },
+  "test": {
+   "n": 97,
+   "days": 77,
+   "net": -7.844,
+   "base": -8.05,
+   "stress": -9.032,
+   "lower": -0.2678,
+   "dd": 10.993,
+   "base_dd": 14.419,
+   "wins": 33
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|BUY|be_half": {
+  "train": {
+   "n": 106,
+   "days": 73,
+   "net": 7.93,
+   "base": 6.857,
+   "stress": 6.445,
+   "lower": -0.1687,
+   "dd": 8.017,
+   "base_dd": 10.72,
+   "wins": 47
+  },
+  "test": {
+   "n": 97,
+   "days": 77,
+   "net": -5.18,
+   "base": -8.05,
+   "stress": -6.368,
+   "lower": -0.1117,
+   "dd": 11.549,
+   "base_dd": 14.419,
+   "wins": 36
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|BUY|be_one": {
+  "train": {
+   "n": 106,
+   "days": 73,
+   "net": 6.761,
+   "base": 6.857,
+   "stress": 5.277,
+   "lower": -0.0059,
+   "dd": 10.816,
+   "base_dd": 10.72,
+   "wins": 51
+  },
+  "test": {
+   "n": 97,
+   "days": 77,
+   "net": -8.05,
+   "base": -8.05,
+   "stress": -9.238,
+   "lower": 0.0,
+   "dd": 14.419,
+   "base_dd": 14.419,
+   "wins": 41
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|BUY|cut_half": {
+  "train": {
+   "n": 106,
+   "days": 73,
+   "net": 10.015,
+   "base": 6.857,
+   "stress": 8.53,
+   "lower": -0.1528,
+   "dd": 9.87,
+   "base_dd": 10.72,
+   "wins": 47
+  },
+  "test": {
+   "n": 97,
+   "days": 77,
+   "net": -10.004,
+   "base": -8.05,
+   "stress": -11.192,
+   "lower": -0.2747,
+   "dd": 16.422,
+   "base_dd": 14.419,
+   "wins": 33
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|BUY|invalidation": {
+  "train": {
+   "n": 106,
+   "days": 73,
+   "net": 4.705,
+   "base": 6.857,
+   "stress": 3.221,
+   "lower": -0.4013,
+   "dd": 4.56,
+   "base_dd": 10.72,
+   "wins": 49
+  },
+  "test": {
+   "n": 97,
+   "days": 77,
+   "net": -8.912,
+   "base": -8.05,
+   "stress": -10.099,
+   "lower": -0.2788,
+   "dd": 11.849,
+   "base_dd": 14.419,
+   "wins": 32
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|BUY|lock_half": {
+  "train": {
+   "n": 106,
+   "days": 73,
+   "net": 6.47,
+   "base": 6.857,
+   "stress": 4.985,
+   "lower": -0.2144,
+   "dd": 6.911,
+   "base_dd": 10.72,
+   "wins": 61
+  },
+  "test": {
+   "n": 97,
+   "days": 77,
+   "net": -4.155,
+   "base": -8.05,
+   "stress": -5.342,
+   "lower": -0.1211,
+   "dd": 10.287,
+   "base_dd": 14.419,
+   "wins": 51
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|BUY|lock_one": {
+  "train": {
+   "n": 106,
+   "days": 73,
+   "net": 7.687,
+   "base": 6.857,
+   "stress": 6.203,
+   "lower": -0.011,
+   "dd": 10.316,
+   "base_dd": 10.72,
+   "wins": 52
+  },
+  "test": {
+   "n": 97,
+   "days": 77,
+   "net": -8.402,
+   "base": -8.05,
+   "stress": -9.589,
+   "lower": -0.0236,
+   "dd": 14.835,
+   "base_dd": 14.419,
+   "wins": 41
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|BUY|staged": {
+  "train": {
+   "n": 106,
+   "days": 73,
+   "net": 6.633,
+   "base": 6.857,
+   "stress": 5.149,
+   "lower": -0.2293,
+   "dd": 6.549,
+   "base_dd": 10.72,
+   "wins": 61
+  },
+  "test": {
+   "n": 97,
+   "days": 77,
+   "net": -4.085,
+   "base": -8.05,
+   "stress": -5.273,
+   "lower": -0.1239,
+   "dd": 10.547,
+   "base_dd": 14.419,
+   "wins": 51
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|BUY|structure": {
+  "train": {
+   "n": 106,
+   "days": 73,
+   "net": 3.667,
+   "base": 6.857,
+   "stress": 2.182,
+   "lower": -0.1833,
+   "dd": 11.07,
+   "base_dd": 10.72,
+   "wins": 52
+  },
+  "test": {
+   "n": 97,
+   "days": 77,
+   "net": -8.744,
+   "base": -8.05,
+   "stress": -9.931,
+   "lower": -0.0884,
+   "dd": 15.081,
+   "base_dd": 14.419,
+   "wins": 41
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|SELL|adaptive": {
+  "train": {
+   "n": 41,
+   "days": 33,
+   "net": 0.594,
+   "base": 3.09,
+   "stress": 0.117,
+   "lower": -0.5363,
+   "dd": 3.117,
+   "base_dd": 4.381,
+   "wins": 20
+  },
+  "test": {
+   "n": 72,
+   "days": 53,
+   "net": -4.849,
+   "base": 4.044,
+   "stress": -5.656,
+   "lower": -0.6037,
+   "dd": 8.658,
+   "base_dd": 9.646,
+   "wins": 26
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|SELL|be_half": {
+  "train": {
+   "n": 41,
+   "days": 33,
+   "net": 0.835,
+   "base": 3.09,
+   "stress": 0.357,
+   "lower": -0.3215,
+   "dd": 4.88,
+   "base_dd": 4.381,
+   "wins": 15
+  },
+  "test": {
+   "n": 72,
+   "days": 53,
+   "net": 3.478,
+   "base": 4.044,
+   "stress": 2.672,
+   "lower": -0.2289,
+   "dd": 9.36,
+   "base_dd": 9.646,
+   "wins": 27
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|SELL|be_one": {
+  "train": {
+   "n": 41,
+   "days": 33,
+   "net": 3.09,
+   "base": 3.09,
+   "stress": 2.612,
+   "lower": 0.0,
+   "dd": 4.381,
+   "base_dd": 4.381,
+   "wins": 22
+  },
+  "test": {
+   "n": 72,
+   "days": 53,
+   "net": 6.027,
+   "base": 4.044,
+   "stress": 5.221,
+   "lower": -0.0543,
+   "dd": 9.646,
+   "base_dd": 9.646,
+   "wins": 31
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|SELL|cut_half": {
+  "train": {
+   "n": 41,
+   "days": 33,
+   "net": 3.498,
+   "base": 3.09,
+   "stress": 3.021,
+   "lower": -0.2339,
+   "dd": 4.826,
+   "base_dd": 4.381,
+   "wins": 18
+  },
+  "test": {
+   "n": 72,
+   "days": 53,
+   "net": -0.17,
+   "base": 4.044,
+   "stress": -0.977,
+   "lower": -0.3721,
+   "dd": 11.038,
+   "base_dd": 9.646,
+   "wins": 22
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|SELL|invalidation": {
+  "train": {
+   "n": 41,
+   "days": 33,
+   "net": 0.195,
+   "base": 3.09,
+   "stress": -0.283,
+   "lower": -0.5299,
+   "dd": 3.362,
+   "base_dd": 4.381,
+   "wins": 17
+  },
+  "test": {
+   "n": 72,
+   "days": 53,
+   "net": -7.785,
+   "base": 4.044,
+   "stress": -8.592,
+   "lower": -0.6469,
+   "dd": 9.796,
+   "base_dd": 9.646,
+   "wins": 23
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|SELL|lock_half": {
+  "train": {
+   "n": 41,
+   "days": 33,
+   "net": 0.377,
+   "base": 3.09,
+   "stress": -0.1,
+   "lower": -0.4113,
+   "dd": 5.498,
+   "base_dd": 4.381,
+   "wins": 26
+  },
+  "test": {
+   "n": 72,
+   "days": 53,
+   "net": 3.57,
+   "base": 4.044,
+   "stress": 2.764,
+   "lower": -0.243,
+   "dd": 9.074,
+   "base_dd": 9.646,
+   "wins": 35
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|SELL|lock_one": {
+  "train": {
+   "n": 41,
+   "days": 33,
+   "net": 2.184,
+   "base": 3.09,
+   "stress": 1.707,
+   "lower": -0.1059,
+   "dd": 4.601,
+   "base_dd": 4.381,
+   "wins": 22
+  },
+  "test": {
+   "n": 72,
+   "days": 53,
+   "net": 5.398,
+   "base": 4.044,
+   "stress": 4.592,
+   "lower": -0.1213,
+   "dd": 9.646,
+   "base_dd": 9.646,
+   "wins": 33
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|SELL|staged": {
+  "train": {
+   "n": 41,
+   "days": 33,
+   "net": -0.634,
+   "base": 3.09,
+   "stress": -1.112,
+   "lower": -0.4733,
+   "dd": 4.992,
+   "base_dd": 4.381,
+   "wins": 26
+  },
+  "test": {
+   "n": 72,
+   "days": 53,
+   "net": 1.308,
+   "base": 4.044,
+   "stress": 0.502,
+   "lower": -0.3062,
+   "dd": 9.074,
+   "base_dd": 9.646,
+   "wins": 35
+  },
+  "enabled": false
+ },
+ "NAS100|DAY_TRADING|TREND_PULLBACK|SELL|structure": {
+  "train": {
+   "n": 41,
+   "days": 33,
+   "net": -0.432,
+   "base": 3.09,
+   "stress": -0.909,
+   "lower": -0.3285,
+   "dd": 4.285,
+   "base_dd": 4.381,
+   "wins": 22
+  },
+  "test": {
+   "n": 72,
+   "days": 53,
+   "net": -3.13,
+   "base": 4.044,
+   "stress": -3.936,
+   "lower": -0.3437,
+   "dd": 9.364,
+   "base_dd": 9.646,
+   "wins": 33
+  },
+  "enabled": false
+ },
+ "NETH25|DAY_TRADING|TREND_PULLBACK|BUY|adaptive": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -2.551,
+   "base": -0.71,
+   "stress": -3.497,
+   "lower": -0.1148,
+   "dd": 3.497,
+   "base_dd": 2.275,
+   "wins": 20
+  },
+  "test": {
+   "n": 62,
+   "days": 62,
+   "net": -3.834,
+   "base": -2.792,
+   "stress": -4.967,
+   "lower": -0.0494,
+   "dd": 5.226,
+   "base_dd": 4.2,
+   "wins": 19
+  },
+  "enabled": false
+ },
+ "NETH25|DAY_TRADING|TREND_PULLBACK|BUY|be_half": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -0.71,
+   "base": -0.71,
+   "stress": -1.656,
+   "lower": 0.0,
+   "dd": 2.275,
+   "base_dd": 2.275,
+   "wins": 25
+  },
+  "test": {
+   "n": 62,
+   "days": 62,
+   "net": -2.792,
+   "base": -2.792,
+   "stress": -3.926,
+   "lower": 0.0,
+   "dd": 4.2,
+   "base_dd": 4.2,
+   "wins": 22
+  },
+  "enabled": false
+ },
+ "NETH25|DAY_TRADING|TREND_PULLBACK|BUY|be_one": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -0.71,
+   "base": -0.71,
+   "stress": -1.656,
+   "lower": 0.0,
+   "dd": 2.275,
+   "base_dd": 2.275,
+   "wins": 25
+  },
+  "test": {
+   "n": 62,
+   "days": 62,
+   "net": -2.792,
+   "base": -2.792,
+   "stress": -3.926,
+   "lower": 0.0,
+   "dd": 4.2,
+   "base_dd": 4.2,
+   "wins": 22
+  },
+  "enabled": false
+ },
+ "NETH25|DAY_TRADING|TREND_PULLBACK|BUY|cut_half": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -0.476,
+   "base": -0.71,
+   "stress": -1.422,
+   "lower": -0.0333,
+   "dd": 2.041,
+   "base_dd": 2.275,
+   "wins": 25
+  },
+  "test": {
+   "n": 62,
+   "days": 62,
+   "net": -2.792,
+   "base": -2.792,
+   "stress": -3.926,
+   "lower": 0.0,
+   "dd": 4.2,
+   "base_dd": 4.2,
+   "wins": 22
+  },
+  "enabled": false
+ },
+ "NETH25|DAY_TRADING|TREND_PULLBACK|BUY|invalidation": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -2.551,
+   "base": -0.71,
+   "stress": -3.497,
+   "lower": -0.1148,
+   "dd": 3.497,
+   "base_dd": 2.275,
+   "wins": 20
+  },
+  "test": {
+   "n": 62,
+   "days": 62,
+   "net": -3.834,
+   "base": -2.792,
+   "stress": -4.967,
+   "lower": -0.0494,
+   "dd": 5.226,
+   "base_dd": 4.2,
+   "wins": 19
+  },
+  "enabled": false
+ },
+ "NETH25|DAY_TRADING|TREND_PULLBACK|BUY|lock_half": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -0.71,
+   "base": -0.71,
+   "stress": -1.656,
+   "lower": 0.0,
+   "dd": 2.275,
+   "base_dd": 2.275,
+   "wins": 25
+  },
+  "test": {
+   "n": 62,
+   "days": 62,
+   "net": -2.792,
+   "base": -2.792,
+   "stress": -3.926,
+   "lower": 0.0,
+   "dd": 4.2,
+   "base_dd": 4.2,
+   "wins": 22
+  },
+  "enabled": false
+ },
+ "NETH25|DAY_TRADING|TREND_PULLBACK|BUY|lock_one": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -0.71,
+   "base": -0.71,
+   "stress": -1.656,
+   "lower": 0.0,
+   "dd": 2.275,
+   "base_dd": 2.275,
+   "wins": 25
+  },
+  "test": {
+   "n": 62,
+   "days": 62,
+   "net": -2.792,
+   "base": -2.792,
+   "stress": -3.926,
+   "lower": 0.0,
+   "dd": 4.2,
+   "base_dd": 4.2,
+   "wins": 22
+  },
+  "enabled": false
+ },
+ "NETH25|DAY_TRADING|TREND_PULLBACK|BUY|staged": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -0.71,
+   "base": -0.71,
+   "stress": -1.656,
+   "lower": 0.0,
+   "dd": 2.275,
+   "base_dd": 2.275,
+   "wins": 25
+  },
+  "test": {
+   "n": 62,
+   "days": 62,
+   "net": -2.792,
+   "base": -2.792,
+   "stress": -3.926,
+   "lower": 0.0,
+   "dd": 4.2,
+   "base_dd": 4.2,
+   "wins": 22
+  },
+  "enabled": false
+ },
+ "NETH25|DAY_TRADING|TREND_PULLBACK|BUY|structure": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -0.71,
+   "base": -0.71,
+   "stress": -1.656,
+   "lower": 0.0,
+   "dd": 2.275,
+   "base_dd": 2.275,
+   "wins": 25
+  },
+  "test": {
+   "n": 62,
+   "days": 62,
+   "net": -2.792,
+   "base": -2.792,
+   "stress": -3.926,
+   "lower": 0.0,
+   "dd": 4.2,
+   "base_dd": 4.2,
+   "wins": 22
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|BUY|adaptive": {
+  "train": {
+   "n": 66,
+   "days": 55,
+   "net": -2.374,
+   "base": -3.353,
+   "stress": -6.547,
+   "lower": -0.3155,
+   "dd": 7.057,
+   "base_dd": 11.52,
+   "wins": 25
+  },
+  "test": {
+   "n": 61,
+   "days": 54,
+   "net": -7.815,
+   "base": -12.635,
+   "stress": -11.852,
+   "lower": -0.1701,
+   "dd": 11.858,
+   "base_dd": 16.935,
+   "wins": 13
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|BUY|be_half": {
+  "train": {
+   "n": 66,
+   "days": 55,
+   "net": -4.09,
+   "base": -3.353,
+   "stress": -8.264,
+   "lower": -0.075,
+   "dd": 11.742,
+   "base_dd": 11.52,
+   "wins": 24
+  },
+  "test": {
+   "n": 61,
+   "days": 54,
+   "net": -11.263,
+   "base": -12.635,
+   "stress": -15.301,
+   "lower": -0.0577,
+   "dd": 15.564,
+   "base_dd": 16.935,
+   "wins": 16
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|BUY|be_one": {
+  "train": {
+   "n": 66,
+   "days": 55,
+   "net": -3.353,
+   "base": -3.353,
+   "stress": -7.527,
+   "lower": 0.0,
+   "dd": 11.52,
+   "base_dd": 11.52,
+   "wins": 27
+  },
+  "test": {
+   "n": 61,
+   "days": 54,
+   "net": -12.635,
+   "base": -12.635,
+   "stress": -16.672,
+   "lower": 0.0,
+   "dd": 16.935,
+   "base_dd": 16.935,
+   "wins": 18
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|BUY|cut_half": {
+  "train": {
+   "n": 66,
+   "days": 55,
+   "net": -5.955,
+   "base": -3.353,
+   "stress": -10.128,
+   "lower": -0.2861,
+   "dd": 13.485,
+   "base_dd": 11.52,
+   "wins": 21
+  },
+  "test": {
+   "n": 61,
+   "days": 54,
+   "net": -9.874,
+   "base": -12.635,
+   "stress": -13.912,
+   "lower": -0.0831,
+   "dd": 13.912,
+   "base_dd": 16.935,
+   "wins": 17
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|BUY|invalidation": {
+  "train": {
+   "n": 66,
+   "days": 55,
+   "net": -2.58,
+   "base": -3.353,
+   "stress": -6.753,
+   "lower": -0.3191,
+   "dd": 7.057,
+   "base_dd": 11.52,
+   "wins": 24
+  },
+  "test": {
+   "n": 61,
+   "days": 54,
+   "net": -7.815,
+   "base": -12.635,
+   "stress": -11.852,
+   "lower": -0.1701,
+   "dd": 11.858,
+   "base_dd": 16.935,
+   "wins": 13
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|BUY|lock_half": {
+  "train": {
+   "n": 66,
+   "days": 55,
+   "net": -2.724,
+   "base": -3.353,
+   "stress": -6.897,
+   "lower": -0.0497,
+   "dd": 10.885,
+   "base_dd": 11.52,
+   "wins": 31
+  },
+  "test": {
+   "n": 61,
+   "days": 54,
+   "net": -10.713,
+   "base": -12.635,
+   "stress": -14.75,
+   "lower": -0.0663,
+   "dd": 15.1,
+   "base_dd": 16.935,
+   "wins": 21
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|BUY|lock_one": {
+  "train": {
+   "n": 66,
+   "days": 55,
+   "net": -3.814,
+   "base": -3.353,
+   "stress": -7.987,
+   "lower": -0.0289,
+   "dd": 11.899,
+   "base_dd": 11.52,
+   "wins": 27
+  },
+  "test": {
+   "n": 61,
+   "days": 54,
+   "net": -12.635,
+   "base": -12.635,
+   "stress": -16.672,
+   "lower": 0.0,
+   "dd": 16.935,
+   "base_dd": 16.935,
+   "wins": 18
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|BUY|staged": {
+  "train": {
+   "n": 66,
+   "days": 55,
+   "net": -1.972,
+   "base": -3.353,
+   "stress": -6.145,
+   "lower": -0.0757,
+   "dd": 9.893,
+   "base_dd": 11.52,
+   "wins": 31
+  },
+  "test": {
+   "n": 61,
+   "days": 54,
+   "net": -9.758,
+   "base": -12.635,
+   "stress": -13.795,
+   "lower": -0.0605,
+   "dd": 14.517,
+   "base_dd": 16.935,
+   "wins": 21
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|BUY|structure": {
+  "train": {
+   "n": 66,
+   "days": 55,
+   "net": -5.539,
+   "base": -3.353,
+   "stress": -9.712,
+   "lower": -0.1461,
+   "dd": 11.79,
+   "base_dd": 11.52,
+   "wins": 27
+  },
+  "test": {
+   "n": 61,
+   "days": 54,
+   "net": -13.892,
+   "base": -12.635,
+   "stress": -17.93,
+   "lower": -0.1009,
+   "dd": 18.193,
+   "base_dd": 16.935,
+   "wins": 18
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|SELL|adaptive": {
+  "train": {
+   "n": 67,
+   "days": 55,
+   "net": -14.918,
+   "base": -3.818,
+   "stress": -19.268,
+   "lower": -0.5876,
+   "dd": 19.268,
+   "base_dd": 9.572,
+   "wins": 10
+  },
+  "test": {
+   "n": 73,
+   "days": 59,
+   "net": -16.937,
+   "base": -0.963,
+   "stress": -22.263,
+   "lower": -0.6107,
+   "dd": 22.263,
+   "base_dd": 9.719,
+   "wins": 10
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|SELL|be_half": {
+  "train": {
+   "n": 67,
+   "days": 55,
+   "net": -4.751,
+   "base": -3.818,
+   "stress": -9.1,
+   "lower": -0.1567,
+   "dd": 9.737,
+   "base_dd": 9.572,
+   "wins": 27
+  },
+  "test": {
+   "n": 73,
+   "days": 59,
+   "net": -2.511,
+   "base": -0.963,
+   "stress": -7.837,
+   "lower": -0.1521,
+   "dd": 9.771,
+   "base_dd": 9.719,
+   "wins": 30
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|SELL|be_one": {
+  "train": {
+   "n": 67,
+   "days": 55,
+   "net": -3.818,
+   "base": -3.818,
+   "stress": -8.168,
+   "lower": 0.0,
+   "dd": 9.572,
+   "base_dd": 9.572,
+   "wins": 31
+  },
+  "test": {
+   "n": 73,
+   "days": 59,
+   "net": -0.963,
+   "base": -0.963,
+   "stress": -6.289,
+   "lower": 0.0,
+   "dd": 9.719,
+   "base_dd": 9.719,
+   "wins": 36
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|SELL|cut_half": {
+  "train": {
+   "n": 67,
+   "days": 55,
+   "net": -9.905,
+   "base": -3.818,
+   "stress": -14.255,
+   "lower": -0.4119,
+   "dd": 14.332,
+   "base_dd": 9.572,
+   "wins": 20
+  },
+  "test": {
+   "n": 73,
+   "days": 59,
+   "net": -9.3,
+   "base": -0.963,
+   "stress": -14.625,
+   "lower": -0.3972,
+   "dd": 15.739,
+   "base_dd": 9.719,
+   "wins": 25
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|SELL|invalidation": {
+  "train": {
+   "n": 67,
+   "days": 55,
+   "net": -14.918,
+   "base": -3.818,
+   "stress": -19.268,
+   "lower": -0.5876,
+   "dd": 19.268,
+   "base_dd": 9.572,
+   "wins": 10
+  },
+  "test": {
+   "n": 73,
+   "days": 59,
+   "net": -16.937,
+   "base": -0.963,
+   "stress": -22.263,
+   "lower": -0.6107,
+   "dd": 22.263,
+   "base_dd": 9.719,
+   "wins": 10
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|SELL|lock_half": {
+  "train": {
+   "n": 67,
+   "days": 55,
+   "net": -4.714,
+   "base": -3.818,
+   "stress": -9.064,
+   "lower": -0.166,
+   "dd": 9.965,
+   "base_dd": 9.572,
+   "wins": 34
+  },
+  "test": {
+   "n": 73,
+   "days": 59,
+   "net": -4.381,
+   "base": -0.963,
+   "stress": -9.707,
+   "lower": -0.2173,
+   "dd": 9.816,
+   "base_dd": 9.719,
+   "wins": 40
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|SELL|lock_one": {
+  "train": {
+   "n": 67,
+   "days": 55,
+   "net": -4.088,
+   "base": -3.818,
+   "stress": -8.437,
+   "lower": -0.022,
+   "dd": 9.841,
+   "base_dd": 9.572,
+   "wins": 31
+  },
+  "test": {
+   "n": 73,
+   "days": 59,
+   "net": -2.428,
+   "base": -0.963,
+   "stress": -7.754,
+   "lower": -0.0687,
+   "dd": 10.702,
+   "base_dd": 9.719,
+   "wins": 36
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|SELL|staged": {
+  "train": {
+   "n": 67,
+   "days": 55,
+   "net": -3.825,
+   "base": -3.818,
+   "stress": -8.175,
+   "lower": -0.1637,
+   "dd": 9.077,
+   "base_dd": 9.572,
+   "wins": 34
+  },
+  "test": {
+   "n": 73,
+   "days": 59,
+   "net": -4.296,
+   "base": -0.963,
+   "stress": -9.621,
+   "lower": -0.2191,
+   "dd": 9.731,
+   "base_dd": 9.719,
+   "wins": 40
+  },
+  "enabled": false
+ },
+ "NZDUSD|DAY_TRADING|TREND_PULLBACK|SELL|structure": {
+  "train": {
+   "n": 67,
+   "days": 55,
+   "net": -3.564,
+   "base": -3.818,
+   "stress": -7.914,
+   "lower": -0.025,
+   "dd": 9.579,
+   "base_dd": 9.572,
+   "wins": 31
+  },
+  "test": {
+   "n": 73,
+   "days": 59,
+   "net": -2.485,
+   "base": -0.963,
+   "stress": -7.811,
+   "lower": -0.0751,
+   "dd": 10.404,
+   "base_dd": 9.719,
+   "wins": 36
+  },
+  "enabled": false
+ },
+ "NZDUSD|SWING|TREND_PULLBACK|SELL|adaptive": {
+  "train": {
+   "n": 44,
+   "days": 41,
+   "net": -4.105,
+   "base": -7.462,
+   "stress": -5.288,
+   "lower": -0.1424,
+   "dd": 5.288,
+   "base_dd": 8.646,
+   "wins": 12
+  },
+  "test": {
+   "n": 58,
+   "days": 47,
+   "net": -4.032,
+   "base": 2.86,
+   "stress": -6.015,
+   "lower": -0.3411,
+   "dd": 6.015,
+   "base_dd": 1.801,
+   "wins": 20
+  },
+  "enabled": false
+ },
+ "NZDUSD|SWING|TREND_PULLBACK|SELL|be_half": {
+  "train": {
+   "n": 44,
+   "days": 41,
+   "net": -6.951,
+   "base": -7.462,
+   "stress": -8.134,
+   "lower": -0.0358,
+   "dd": 8.134,
+   "base_dd": 8.646,
+   "wins": 17
+  },
+  "test": {
+   "n": 58,
+   "days": 47,
+   "net": 2.945,
+   "base": 2.86,
+   "stress": 0.962,
+   "lower": -0.0233,
+   "dd": 1.526,
+   "base_dd": 1.801,
+   "wins": 31
+  },
+  "enabled": false
+ },
+ "NZDUSD|SWING|TREND_PULLBACK|SELL|be_one": {
+  "train": {
+   "n": 44,
+   "days": 41,
+   "net": -7.462,
+   "base": -7.462,
+   "stress": -8.646,
+   "lower": 0.0,
+   "dd": 8.646,
+   "base_dd": 8.646,
+   "wins": 18
+  },
+  "test": {
+   "n": 58,
+   "days": 47,
+   "net": 2.86,
+   "base": 2.86,
+   "stress": 0.878,
+   "lower": 0.0,
+   "dd": 1.801,
+   "base_dd": 1.801,
+   "wins": 32
+  },
+  "enabled": false
+ },
+ "NZDUSD|SWING|TREND_PULLBACK|SELL|cut_half": {
+  "train": {
+   "n": 44,
+   "days": 41,
+   "net": -4.851,
+   "base": -7.462,
+   "stress": -6.034,
+   "lower": -0.0399,
+   "dd": 6.069,
+   "base_dd": 8.646,
+   "wins": 18
+  },
+  "test": {
+   "n": 58,
+   "days": 47,
+   "net": 1.581,
+   "base": 2.86,
+   "stress": -0.402,
+   "lower": -0.1034,
+   "dd": 1.863,
+   "base_dd": 1.801,
+   "wins": 31
+  },
+  "enabled": false
+ },
+ "NZDUSD|SWING|TREND_PULLBACK|SELL|invalidation": {
+  "train": {
+   "n": 44,
+   "days": 41,
+   "net": -4.522,
+   "base": -7.462,
+   "stress": -5.705,
+   "lower": -0.1456,
+   "dd": 5.705,
+   "base_dd": 8.646,
+   "wins": 11
+  },
+  "test": {
+   "n": 58,
+   "days": 47,
+   "net": -4.032,
+   "base": 2.86,
+   "stress": -6.015,
+   "lower": -0.3411,
+   "dd": 6.015,
+   "base_dd": 1.801,
+   "wins": 20
+  },
+  "enabled": false
+ },
+ "NZDUSD|SWING|TREND_PULLBACK|SELL|lock_half": {
+  "train": {
+   "n": 44,
+   "days": 41,
+   "net": -6.581,
+   "base": -7.462,
+   "stress": -7.764,
+   "lower": -0.0497,
+   "dd": 7.764,
+   "base_dd": 8.646,
+   "wins": 20
+  },
+  "test": {
+   "n": 58,
+   "days": 47,
+   "net": 3.188,
+   "base": 2.86,
+   "stress": 1.205,
+   "lower": -0.0305,
+   "dd": 1.45,
+   "base_dd": 1.801,
+   "wins": 33
+  },
+  "enabled": false
+ },
+ "NZDUSD|SWING|TREND_PULLBACK|SELL|lock_one": {
+  "train": {
+   "n": 44,
+   "days": 41,
+   "net": -7.462,
+   "base": -7.462,
+   "stress": -8.646,
+   "lower": 0.0,
+   "dd": 8.646,
+   "base_dd": 8.646,
+   "wins": 18
+  },
+  "test": {
+   "n": 58,
+   "days": 47,
+   "net": 2.86,
+   "base": 2.86,
+   "stress": 0.878,
+   "lower": 0.0,
+   "dd": 1.801,
+   "base_dd": 1.801,
+   "wins": 32
+  },
+  "enabled": false
+ },
+ "NZDUSD|SWING|TREND_PULLBACK|SELL|staged": {
+  "train": {
+   "n": 44,
+   "days": 41,
+   "net": -6.581,
+   "base": -7.462,
+   "stress": -7.764,
+   "lower": -0.0497,
+   "dd": 7.764,
+   "base_dd": 8.646,
+   "wins": 20
+  },
+  "test": {
+   "n": 58,
+   "days": 47,
+   "net": 3.188,
+   "base": 2.86,
+   "stress": 1.205,
+   "lower": -0.0305,
+   "dd": 1.45,
+   "base_dd": 1.801,
+   "wins": 33
+  },
+  "enabled": false
+ },
+ "NZDUSD|SWING|TREND_PULLBACK|SELL|structure": {
+  "train": {
+   "n": 44,
+   "days": 41,
+   "net": -7.462,
+   "base": -7.462,
+   "stress": -8.646,
+   "lower": 0.0,
+   "dd": 8.646,
+   "base_dd": 8.646,
+   "wins": 18
+  },
+  "test": {
+   "n": 58,
+   "days": 47,
+   "net": 2.86,
+   "base": 2.86,
+   "stress": 0.878,
+   "lower": 0.0,
+   "dd": 1.801,
+   "base_dd": 1.801,
+   "wins": 32
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|BUY|adaptive": {
+  "train": {
+   "n": 80,
+   "days": 65,
+   "net": -5.276,
+   "base": -1.819,
+   "stress": -6.715,
+   "lower": -0.4165,
+   "dd": 10.734,
+   "base_dd": 6.267,
+   "wins": 33
+  },
+  "test": {
+   "n": 92,
+   "days": 76,
+   "net": 5.308,
+   "base": -2.157,
+   "stress": 3.692,
+   "lower": -0.1678,
+   "dd": 6.949,
+   "base_dd": 12.359,
+   "wins": 47
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|BUY|be_half": {
+  "train": {
+   "n": 80,
+   "days": 65,
+   "net": -0.351,
+   "base": -1.819,
+   "stress": -1.79,
+   "lower": -0.1429,
+   "dd": 5.312,
+   "base_dd": 6.267,
+   "wins": 32
+  },
+  "test": {
+   "n": 92,
+   "days": 76,
+   "net": -4.246,
+   "base": -2.157,
+   "stress": -5.863,
+   "lower": -0.1988,
+   "dd": 12.375,
+   "base_dd": 12.359,
+   "wins": 36
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|BUY|be_one": {
+  "train": {
+   "n": 80,
+   "days": 65,
+   "net": -0.855,
+   "base": -1.819,
+   "stress": -2.293,
+   "lower": -0.0371,
+   "dd": 6.267,
+   "base_dd": 6.267,
+   "wins": 37
+  },
+  "test": {
+   "n": 92,
+   "days": 76,
+   "net": -2.157,
+   "base": -2.157,
+   "stress": -3.774,
+   "lower": 0.0,
+   "dd": 12.359,
+   "base_dd": 12.359,
+   "wins": 44
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|BUY|cut_half": {
+  "train": {
+   "n": 80,
+   "days": 65,
+   "net": -15.163,
+   "base": -1.819,
+   "stress": -16.602,
+   "lower": -0.5139,
+   "dd": 17.533,
+   "base_dd": 6.267,
+   "wins": 22
+  },
+  "test": {
+   "n": 92,
+   "days": 76,
+   "net": -0.467,
+   "base": -2.157,
+   "stress": -2.083,
+   "lower": -0.1183,
+   "dd": 10.605,
+   "base_dd": 12.359,
+   "wins": 38
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|BUY|invalidation": {
+  "train": {
+   "n": 80,
+   "days": 65,
+   "net": -6.747,
+   "base": -1.819,
+   "stress": -8.185,
+   "lower": -0.4309,
+   "dd": 10.435,
+   "base_dd": 6.267,
+   "wins": 33
+  },
+  "test": {
+   "n": 92,
+   "days": 76,
+   "net": 3.281,
+   "base": -2.157,
+   "stress": 1.664,
+   "lower": -0.1728,
+   "dd": 7.929,
+   "base_dd": 12.359,
+   "wins": 42
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|BUY|lock_half": {
+  "train": {
+   "n": 80,
+   "days": 65,
+   "net": 0.727,
+   "base": -1.819,
+   "stress": -0.711,
+   "lower": -0.1452,
+   "dd": 5.732,
+   "base_dd": 6.267,
+   "wins": 46
+  },
+  "test": {
+   "n": 92,
+   "days": 76,
+   "net": -2.476,
+   "base": -2.157,
+   "stress": -4.092,
+   "lower": -0.2206,
+   "dd": 12.333,
+   "base_dd": 12.359,
+   "wins": 53
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|BUY|lock_one": {
+  "train": {
+   "n": 80,
+   "days": 65,
+   "net": 0.004,
+   "base": -1.819,
+   "stress": -1.435,
+   "lower": -0.0582,
+   "dd": 6.573,
+   "base_dd": 6.267,
+   "wins": 38
+  },
+  "test": {
+   "n": 92,
+   "days": 76,
+   "net": -4.509,
+   "base": -2.157,
+   "stress": -6.126,
+   "lower": -0.1463,
+   "dd": 13.09,
+   "base_dd": 12.359,
+   "wins": 44
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|BUY|staged": {
+  "train": {
+   "n": 80,
+   "days": 65,
+   "net": 0.2,
+   "base": -1.819,
+   "stress": -1.239,
+   "lower": -0.1914,
+   "dd": 7.849,
+   "base_dd": 6.267,
+   "wins": 46
+  },
+  "test": {
+   "n": 92,
+   "days": 76,
+   "net": -2.739,
+   "base": -2.157,
+   "stress": -4.355,
+   "lower": -0.2268,
+   "dd": 12.796,
+   "base_dd": 12.359,
+   "wins": 53
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|BUY|structure": {
+  "train": {
+   "n": 80,
+   "days": 65,
+   "net": 0.097,
+   "base": -1.819,
+   "stress": -1.342,
+   "lower": -0.1143,
+   "dd": 6.296,
+   "base_dd": 6.267,
+   "wins": 38
+  },
+  "test": {
+   "n": 92,
+   "days": 76,
+   "net": -4.039,
+   "base": -2.157,
+   "stress": -5.656,
+   "lower": -0.1387,
+   "dd": 12.659,
+   "base_dd": 12.359,
+   "wins": 44
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|SELL|adaptive": {
+  "train": {
+   "n": 45,
+   "days": 34,
+   "net": -5.533,
+   "base": -3.393,
+   "stress": -6.281,
+   "lower": -0.5346,
+   "dd": 8.045,
+   "base_dd": 9.31,
+   "wins": 17
+  },
+  "test": {
+   "n": 63,
+   "days": 50,
+   "net": -11.438,
+   "base": 6.257,
+   "stress": -12.496,
+   "lower": -0.8722,
+   "dd": 13.805,
+   "base_dd": 6.717,
+   "wins": 22
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|SELL|be_half": {
+  "train": {
+   "n": 45,
+   "days": 34,
+   "net": -5.235,
+   "base": -3.393,
+   "stress": -5.983,
+   "lower": -0.3695,
+   "dd": 9.081,
+   "base_dd": 9.31,
+   "wins": 16
+  },
+  "test": {
+   "n": 63,
+   "days": 50,
+   "net": -0.179,
+   "base": 6.257,
+   "stress": -1.237,
+   "lower": -0.4302,
+   "dd": 6.292,
+   "base_dd": 6.717,
+   "wins": 25
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|SELL|be_one": {
+  "train": {
+   "n": 45,
+   "days": 34,
+   "net": -3.393,
+   "base": -3.393,
+   "stress": -4.141,
+   "lower": 0.0,
+   "dd": 9.31,
+   "base_dd": 9.31,
+   "wins": 22
+  },
+  "test": {
+   "n": 63,
+   "days": 50,
+   "net": 6.155,
+   "base": 6.257,
+   "stress": 5.097,
+   "lower": -0.0092,
+   "dd": 6.717,
+   "base_dd": 6.717,
+   "wins": 31
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|SELL|cut_half": {
+  "train": {
+   "n": 45,
+   "days": 34,
+   "net": -0.015,
+   "base": -3.393,
+   "stress": -0.762,
+   "lower": -0.1595,
+   "dd": 6.732,
+   "base_dd": 9.31,
+   "wins": 18
+  },
+  "test": {
+   "n": 63,
+   "days": 50,
+   "net": -10.271,
+   "base": 6.257,
+   "stress": -11.329,
+   "lower": -0.8647,
+   "dd": 14.358,
+   "base_dd": 6.717,
+   "wins": 22
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|SELL|invalidation": {
+  "train": {
+   "n": 45,
+   "days": 34,
+   "net": -7.256,
+   "base": -3.393,
+   "stress": -8.004,
+   "lower": -0.5674,
+   "dd": 9.376,
+   "base_dd": 9.31,
+   "wins": 15
+  },
+  "test": {
+   "n": 63,
+   "days": 50,
+   "net": -8.834,
+   "base": 6.257,
+   "stress": -9.892,
+   "lower": -0.7993,
+   "dd": 11.649,
+   "base_dd": 6.717,
+   "wins": 20
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|SELL|lock_half": {
+  "train": {
+   "n": 45,
+   "days": 34,
+   "net": -3.41,
+   "base": -3.393,
+   "stress": -4.157,
+   "lower": -0.3061,
+   "dd": 7.701,
+   "base_dd": 9.31,
+   "wins": 26
+  },
+  "test": {
+   "n": 63,
+   "days": 50,
+   "net": -4.906,
+   "base": 6.257,
+   "stress": -5.964,
+   "lower": -0.5771,
+   "dd": 10.317,
+   "base_dd": 6.717,
+   "wins": 33
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|SELL|lock_one": {
+  "train": {
+   "n": 45,
+   "days": 34,
+   "net": -3.333,
+   "base": -3.393,
+   "stress": -4.08,
+   "lower": -0.0159,
+   "dd": 9.395,
+   "base_dd": 9.31,
+   "wins": 22
+  },
+  "test": {
+   "n": 63,
+   "days": 50,
+   "net": 4.755,
+   "base": 6.257,
+   "stress": 3.697,
+   "lower": -0.1767,
+   "dd": 6.717,
+   "base_dd": 6.717,
+   "wins": 32
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|SELL|staged": {
+  "train": {
+   "n": 45,
+   "days": 34,
+   "net": -2.111,
+   "base": -3.393,
+   "stress": -2.858,
+   "lower": -0.2785,
+   "dd": 7.462,
+   "base_dd": 9.31,
+   "wins": 26
+  },
+  "test": {
+   "n": 63,
+   "days": 50,
+   "net": -4.874,
+   "base": 6.257,
+   "stress": -5.932,
+   "lower": -0.5808,
+   "dd": 10.026,
+   "base_dd": 6.717,
+   "wins": 33
+  },
+  "enabled": false
+ },
+ "US30|DAY_TRADING|TREND_PULLBACK|SELL|structure": {
+  "train": {
+   "n": 45,
+   "days": 34,
+   "net": -3.451,
+   "base": -3.393,
+   "stress": -4.198,
+   "lower": -0.0975,
+   "dd": 8.877,
+   "base_dd": 9.31,
+   "wins": 22
+  },
+  "test": {
+   "n": 63,
+   "days": 50,
+   "net": 3.795,
+   "base": 6.257,
+   "stress": 2.737,
+   "lower": -0.208,
+   "dd": 6.974,
+   "base_dd": 6.717,
+   "wins": 32
+  },
+  "enabled": false
+ },
+ "USDCAD|DAY_TRADING|TREND_PULLBACK|BUY|adaptive": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -9.469,
+   "base": -2.727,
+   "stress": -13.037,
+   "lower": -0.4317,
+   "dd": 13.958,
+   "base_dd": 9.867,
+   "wins": 8
+  },
+  "test": {
+   "n": 68,
+   "days": 59,
+   "net": -9.797,
+   "base": -1.555,
+   "stress": -13.96,
+   "lower": -0.4299,
+   "dd": 13.991,
+   "base_dd": 10.566,
+   "wins": 12
+  },
+  "enabled": false
+ },
+ "USDCAD|DAY_TRADING|TREND_PULLBACK|BUY|be_half": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -0.788,
+   "base": -2.727,
+   "stress": -4.356,
+   "lower": -0.1152,
+   "dd": 7.535,
+   "base_dd": 9.867,
+   "wins": 20
+  },
+  "test": {
+   "n": 68,
+   "days": 59,
+   "net": -1.269,
+   "base": -1.555,
+   "stress": -5.432,
+   "lower": -0.1188,
+   "dd": 11.296,
+   "base_dd": 10.566,
+   "wins": 31
+  },
+  "enabled": false
+ },
+ "USDCAD|DAY_TRADING|TREND_PULLBACK|BUY|be_one": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -2.727,
+   "base": -2.727,
+   "stress": -6.295,
+   "lower": 0.0,
+   "dd": 9.867,
+   "base_dd": 9.867,
+   "wins": 27
+  },
+  "test": {
+   "n": 68,
+   "days": 59,
+   "net": -1.555,
+   "base": -1.555,
+   "stress": -5.718,
+   "lower": 0.0,
+   "dd": 10.566,
+   "base_dd": 10.566,
+   "wins": 34
+  },
+  "enabled": false
+ },
+ "USDCAD|DAY_TRADING|TREND_PULLBACK|BUY|cut_half": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -7.981,
+   "base": -2.727,
+   "stress": -11.549,
+   "lower": -0.3151,
+   "dd": 13.149,
+   "base_dd": 9.867,
+   "wins": 20
+  },
+  "test": {
+   "n": 68,
+   "days": 59,
+   "net": -4.773,
+   "base": -1.555,
+   "stress": -8.936,
+   "lower": -0.2213,
+   "dd": 11.759,
+   "base_dd": 10.566,
+   "wins": 29
+  },
+  "enabled": false
+ },
+ "USDCAD|DAY_TRADING|TREND_PULLBACK|BUY|invalidation": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -9.943,
+   "base": -2.727,
+   "stress": -13.51,
+   "lower": -0.4335,
+   "dd": 14.431,
+   "base_dd": 9.867,
+   "wins": 7
+  },
+  "test": {
+   "n": 68,
+   "days": 59,
+   "net": -10.1,
+   "base": -1.555,
+   "stress": -14.263,
+   "lower": -0.4315,
+   "dd": 14.263,
+   "base_dd": 10.566,
+   "wins": 11
+  },
+  "enabled": false
+ },
+ "USDCAD|DAY_TRADING|TREND_PULLBACK|BUY|lock_half": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -0.447,
+   "base": -2.727,
+   "stress": -4.015,
+   "lower": -0.1513,
+   "dd": 7.215,
+   "base_dd": 9.867,
+   "wins": 34
+  },
+  "test": {
+   "n": 68,
+   "days": 59,
+   "net": 0.1,
+   "base": -1.555,
+   "stress": -4.063,
+   "lower": -0.1006,
+   "dd": 10.564,
+   "base_dd": 10.566,
+   "wins": 38
+  },
+  "enabled": false
+ },
+ "USDCAD|DAY_TRADING|TREND_PULLBACK|BUY|lock_one": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -4.036,
+   "base": -2.727,
+   "stress": -7.604,
+   "lower": -0.0773,
+   "dd": 10.138,
+   "base_dd": 9.867,
+   "wins": 27
+  },
+  "test": {
+   "n": 68,
+   "days": 59,
+   "net": -1.82,
+   "base": -1.555,
+   "stress": -5.983,
+   "lower": -0.0202,
+   "dd": 10.831,
+   "base_dd": 10.566,
+   "wins": 34
+  },
+  "enabled": false
+ },
+ "USDCAD|DAY_TRADING|TREND_PULLBACK|BUY|staged": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": 0.237,
+   "base": -2.727,
+   "stress": -3.331,
+   "lower": -0.1269,
+   "dd": 7.486,
+   "base_dd": 9.867,
+   "wins": 34
+  },
+  "test": {
+   "n": 68,
+   "days": 59,
+   "net": 0.928,
+   "base": -1.555,
+   "stress": -3.235,
+   "lower": -0.0922,
+   "dd": 10.829,
+   "base_dd": 10.566,
+   "wins": 38
+  },
+  "enabled": false
+ },
+ "USDCAD|DAY_TRADING|TREND_PULLBACK|BUY|structure": {
+  "train": {
+   "n": 55,
+   "days": 54,
+   "net": -2.777,
+   "base": -2.727,
+   "stress": -6.345,
+   "lower": -0.0188,
+   "dd": 9.751,
+   "base_dd": 9.867,
+   "wins": 27
+  },
+  "test": {
+   "n": 68,
+   "days": 59,
+   "net": 0.095,
+   "base": -1.555,
+   "stress": -4.068,
+   "lower": -0.0206,
+   "dd": 10.641,
+   "base_dd": 10.566,
+   "wins": 34
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|BUY|adaptive": {
+  "train": {
+   "n": 62,
+   "days": 58,
+   "net": -10.574,
+   "base": -0.5,
+   "stress": -13.373,
+   "lower": -0.5208,
+   "dd": 13.512,
+   "base_dd": 9.843,
+   "wins": 15
+  },
+  "test": {
+   "n": 76,
+   "days": 69,
+   "net": -6.957,
+   "base": 5.686,
+   "stress": -10.416,
+   "lower": -0.4853,
+   "dd": 10.416,
+   "base_dd": 4.768,
+   "wins": 24
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|BUY|be_half": {
+  "train": {
+   "n": 62,
+   "days": 58,
+   "net": -2.768,
+   "base": -0.5,
+   "stress": -5.567,
+   "lower": -0.1863,
+   "dd": 7.555,
+   "base_dd": 9.843,
+   "wins": 27
+  },
+  "test": {
+   "n": 76,
+   "days": 69,
+   "net": 5.278,
+   "base": 5.686,
+   "stress": 1.818,
+   "lower": -0.0765,
+   "dd": 5.268,
+   "base_dd": 4.768,
+   "wins": 39
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|BUY|be_one": {
+  "train": {
+   "n": 62,
+   "days": 58,
+   "net": -0.5,
+   "base": -0.5,
+   "stress": -3.299,
+   "lower": 0.0,
+   "dd": 9.843,
+   "base_dd": 9.843,
+   "wins": 34
+  },
+  "test": {
+   "n": 76,
+   "days": 69,
+   "net": 5.686,
+   "base": 5.686,
+   "stress": 2.227,
+   "lower": 0.0,
+   "dd": 4.768,
+   "base_dd": 4.768,
+   "wins": 44
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|BUY|cut_half": {
+  "train": {
+   "n": 62,
+   "days": 58,
+   "net": -4.998,
+   "base": -0.5,
+   "stress": -7.797,
+   "lower": -0.3471,
+   "dd": 11.312,
+   "base_dd": 9.843,
+   "wins": 24
+  },
+  "test": {
+   "n": 76,
+   "days": 69,
+   "net": 2.842,
+   "base": 5.686,
+   "stress": -0.617,
+   "lower": -0.2067,
+   "dd": 4.221,
+   "base_dd": 4.768,
+   "wins": 38
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|BUY|invalidation": {
+  "train": {
+   "n": 62,
+   "days": 58,
+   "net": -10.811,
+   "base": -0.5,
+   "stress": -13.611,
+   "lower": -0.5206,
+   "dd": 13.75,
+   "base_dd": 9.843,
+   "wins": 14
+  },
+  "test": {
+   "n": 76,
+   "days": 69,
+   "net": -6.957,
+   "base": 5.686,
+   "stress": -10.416,
+   "lower": -0.4853,
+   "dd": 10.416,
+   "base_dd": 4.768,
+   "wins": 24
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|BUY|lock_half": {
+  "train": {
+   "n": 62,
+   "days": 58,
+   "net": -3.562,
+   "base": -0.5,
+   "stress": -6.362,
+   "lower": -0.2301,
+   "dd": 8.778,
+   "base_dd": 9.843,
+   "wins": 39
+  },
+  "test": {
+   "n": 76,
+   "days": 69,
+   "net": 6.702,
+   "base": 5.686,
+   "stress": 3.242,
+   "lower": -0.1239,
+   "dd": 4.794,
+   "base_dd": 4.768,
+   "wins": 51
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|BUY|lock_one": {
+  "train": {
+   "n": 62,
+   "days": 58,
+   "net": -0.924,
+   "base": -0.5,
+   "stress": -3.724,
+   "lower": -0.0253,
+   "dd": 9.843,
+   "base_dd": 9.843,
+   "wins": 34
+  },
+  "test": {
+   "n": 76,
+   "days": 69,
+   "net": 5.473,
+   "base": 5.686,
+   "stress": 2.014,
+   "lower": -0.0139,
+   "dd": 4.768,
+   "base_dd": 4.768,
+   "wins": 44
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|BUY|staged": {
+  "train": {
+   "n": 62,
+   "days": 58,
+   "net": -2.671,
+   "base": -0.5,
+   "stress": -5.47,
+   "lower": -0.2225,
+   "dd": 8.439,
+   "base_dd": 9.843,
+   "wins": 39
+  },
+  "test": {
+   "n": 76,
+   "days": 69,
+   "net": 7.55,
+   "base": 5.686,
+   "stress": 4.091,
+   "lower": -0.1224,
+   "dd": 4.794,
+   "base_dd": 4.768,
+   "wins": 51
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|BUY|structure": {
+  "train": {
+   "n": 62,
+   "days": 58,
+   "net": -0.816,
+   "base": -0.5,
+   "stress": -3.616,
+   "lower": -0.0689,
+   "dd": 10.716,
+   "base_dd": 9.843,
+   "wins": 34
+  },
+  "test": {
+   "n": 76,
+   "days": 69,
+   "net": 3.687,
+   "base": 5.686,
+   "stress": 0.227,
+   "lower": -0.0897,
+   "dd": 4.552,
+   "base_dd": 4.768,
+   "wins": 44
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|SELL|adaptive": {
+  "train": {
+   "n": 55,
+   "days": 45,
+   "net": -5.904,
+   "base": -0.519,
+   "stress": -8.228,
+   "lower": -0.5618,
+   "dd": 10.711,
+   "base_dd": 6.825,
+   "wins": 15
+  },
+  "test": {
+   "n": 48,
+   "days": 42,
+   "net": -7.743,
+   "base": -4.196,
+   "stress": -9.802,
+   "lower": -0.5117,
+   "dd": 10.144,
+   "base_dd": 6.705,
+   "wins": 9
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|SELL|be_half": {
+  "train": {
+   "n": 55,
+   "days": 45,
+   "net": -0.925,
+   "base": -0.519,
+   "stress": -3.25,
+   "lower": -0.0939,
+   "dd": 6.553,
+   "base_dd": 6.825,
+   "wins": 21
+  },
+  "test": {
+   "n": 48,
+   "days": 42,
+   "net": -3.501,
+   "base": -4.196,
+   "stress": -5.56,
+   "lower": -0.1265,
+   "dd": 6.565,
+   "base_dd": 6.705,
+   "wins": 14
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|SELL|be_one": {
+  "train": {
+   "n": 55,
+   "days": 45,
+   "net": -0.519,
+   "base": -0.519,
+   "stress": -2.843,
+   "lower": 0.0,
+   "dd": 6.825,
+   "base_dd": 6.825,
+   "wins": 23
+  },
+  "test": {
+   "n": 48,
+   "days": 42,
+   "net": -4.196,
+   "base": -4.196,
+   "stress": -6.255,
+   "lower": 0.0,
+   "dd": 6.705,
+   "base_dd": 6.705,
+   "wins": 17
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|SELL|cut_half": {
+  "train": {
+   "n": 55,
+   "days": 45,
+   "net": -3.167,
+   "base": -0.519,
+   "stress": -5.492,
+   "lower": -0.3709,
+   "dd": 7.188,
+   "base_dd": 6.825,
+   "wins": 17
+  },
+  "test": {
+   "n": 48,
+   "days": 42,
+   "net": -3.176,
+   "base": -4.196,
+   "stress": -5.235,
+   "lower": -0.2076,
+   "dd": 6.029,
+   "base_dd": 6.705,
+   "wins": 14
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|SELL|invalidation": {
+  "train": {
+   "n": 55,
+   "days": 45,
+   "net": -6.033,
+   "base": -0.519,
+   "stress": -8.358,
+   "lower": -0.5633,
+   "dd": 10.694,
+   "base_dd": 6.825,
+   "wins": 15
+  },
+  "test": {
+   "n": 48,
+   "days": 42,
+   "net": -7.795,
+   "base": -4.196,
+   "stress": -9.854,
+   "lower": -0.5135,
+   "dd": 10.17,
+   "base_dd": 6.705,
+   "wins": 9
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|SELL|lock_half": {
+  "train": {
+   "n": 55,
+   "days": 45,
+   "net": -2.423,
+   "base": -0.519,
+   "stress": -4.748,
+   "lower": -0.175,
+   "dd": 7.224,
+   "base_dd": 6.825,
+   "wins": 26
+  },
+  "test": {
+   "n": 48,
+   "days": 42,
+   "net": -4.667,
+   "base": -4.196,
+   "stress": -6.726,
+   "lower": -0.2344,
+   "dd": 7.834,
+   "base_dd": 6.705,
+   "wins": 21
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|SELL|lock_one": {
+  "train": {
+   "n": 55,
+   "days": 45,
+   "net": -1.001,
+   "base": -0.519,
+   "stress": -3.325,
+   "lower": -0.037,
+   "dd": 6.825,
+   "base_dd": 6.825,
+   "wins": 23
+  },
+  "test": {
+   "n": 48,
+   "days": 42,
+   "net": -4.729,
+   "base": -4.196,
+   "stress": -6.788,
+   "lower": -0.0405,
+   "dd": 7.239,
+   "base_dd": 6.705,
+   "wins": 17
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|SELL|staged": {
+  "train": {
+   "n": 55,
+   "days": 45,
+   "net": -3.006,
+   "base": -0.519,
+   "stress": -5.331,
+   "lower": -0.2197,
+   "dd": 7.914,
+   "base_dd": 6.825,
+   "wins": 26
+  },
+  "test": {
+   "n": 48,
+   "days": 42,
+   "net": -3.737,
+   "base": -4.196,
+   "stress": -5.796,
+   "lower": -0.2206,
+   "dd": 7.377,
+   "base_dd": 6.705,
+   "wins": 21
+  },
+  "enabled": false
+ },
+ "USDCHF|DAY_TRADING|TREND_FOLLOWING|SELL|structure": {
+  "train": {
+   "n": 55,
+   "days": 45,
+   "net": -1.788,
+   "base": -0.519,
+   "stress": -4.113,
+   "lower": -0.1552,
+   "dd": 7.863,
+   "base_dd": 6.825,
+   "wins": 23
+  },
+  "test": {
+   "n": 48,
+   "days": 42,
+   "net": -4.226,
+   "base": -4.196,
+   "stress": -6.285,
+   "lower": -0.1119,
+   "dd": 6.735,
+   "base_dd": 6.705,
+   "wins": 17
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|BUY|adaptive": {
+  "train": {
+   "n": 124,
+   "days": 62,
+   "net": 23.117,
+   "base": 30.454,
+   "stress": 21.609,
+   "lower": -0.8337,
+   "dd": 3.261,
+   "base_dd": 8.393,
+   "wins": 82
+  },
+  "test": {
+   "n": 156,
+   "days": 78,
+   "net": -1.932,
+   "base": -17.056,
+   "stress": -4.391,
+   "lower": -0.2927,
+   "dd": 13.961,
+   "base_dd": 26.395,
+   "wins": 69
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|BUY|be_half": {
+  "train": {
+   "n": 124,
+   "days": 62,
+   "net": 30.436,
+   "base": 30.454,
+   "stress": 28.927,
+   "lower": -0.5684,
+   "dd": 4.076,
+   "base_dd": 8.393,
+   "wins": 47
+  },
+  "test": {
+   "n": 156,
+   "days": 78,
+   "net": -13.114,
+   "base": -17.056,
+   "stress": -15.573,
+   "lower": -0.2983,
+   "dd": 20.735,
+   "base_dd": 26.395,
+   "wins": 46
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|BUY|be_one": {
+  "train": {
+   "n": 124,
+   "days": 62,
+   "net": 29.102,
+   "base": 30.454,
+   "stress": 27.593,
+   "lower": -0.0626,
+   "dd": 8.574,
+   "base_dd": 8.393,
+   "wins": 68
+  },
+  "test": {
+   "n": 156,
+   "days": 78,
+   "net": -18.705,
+   "base": -17.056,
+   "stress": -21.164,
+   "lower": -0.0743,
+   "dd": 28.045,
+   "base_dd": 26.395,
+   "wins": 58
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|BUY|cut_half": {
+  "train": {
+   "n": 124,
+   "days": 62,
+   "net": 6.108,
+   "base": 30.454,
+   "stress": 4.6,
+   "lower": -0.9532,
+   "dd": 8.664,
+   "base_dd": 8.393,
+   "wins": 43
+  },
+  "test": {
+   "n": 156,
+   "days": 78,
+   "net": -8.637,
+   "base": -17.056,
+   "stress": -11.096,
+   "lower": -0.2476,
+   "dd": 17.961,
+   "base_dd": 26.395,
+   "wins": 43
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|BUY|invalidation": {
+  "train": {
+   "n": 124,
+   "days": 62,
+   "net": 23.675,
+   "base": 30.454,
+   "stress": 22.166,
+   "lower": -0.7187,
+   "dd": 4.345,
+   "base_dd": 8.393,
+   "wins": 72
+  },
+  "test": {
+   "n": 156,
+   "days": 78,
+   "net": -4.383,
+   "base": -17.056,
+   "stress": -6.842,
+   "lower": -0.2669,
+   "dd": 16.587,
+   "base_dd": 26.395,
+   "wins": 56
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|BUY|lock_half": {
+  "train": {
+   "n": 124,
+   "days": 62,
+   "net": 37.014,
+   "base": 30.454,
+   "stress": 35.505,
+   "lower": -0.4786,
+   "dd": 4.124,
+   "base_dd": 8.393,
+   "wins": 98
+  },
+  "test": {
+   "n": 156,
+   "days": 78,
+   "net": -9.126,
+   "base": -17.056,
+   "stress": -11.585,
+   "lower": -0.2663,
+   "dd": 18.04,
+   "base_dd": 26.395,
+   "wins": 87
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|BUY|lock_one": {
+  "train": {
+   "n": 124,
+   "days": 62,
+   "net": 29.126,
+   "base": 30.454,
+   "stress": 27.618,
+   "lower": -0.1438,
+   "dd": 7.614,
+   "base_dd": 8.393,
+   "wins": 74
+  },
+  "test": {
+   "n": 156,
+   "days": 78,
+   "net": -20.09,
+   "base": -17.056,
+   "stress": -22.549,
+   "lower": -0.1268,
+   "dd": 29.597,
+   "base_dd": 26.395,
+   "wins": 61
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|BUY|staged": {
+  "train": {
+   "n": 124,
+   "days": 62,
+   "net": 34.334,
+   "base": 30.454,
+   "stress": 32.825,
+   "lower": -0.5472,
+   "dd": 4.124,
+   "base_dd": 8.393,
+   "wins": 98
+  },
+  "test": {
+   "n": 156,
+   "days": 78,
+   "net": -12.852,
+   "base": -17.056,
+   "stress": -15.311,
+   "lower": -0.3241,
+   "dd": 21.767,
+   "base_dd": 26.395,
+   "wins": 87
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|BUY|structure": {
+  "train": {
+   "n": 124,
+   "days": 62,
+   "net": 25.903,
+   "base": 30.454,
+   "stress": 24.394,
+   "lower": -0.2884,
+   "dd": 8.526,
+   "base_dd": 8.393,
+   "wins": 74
+  },
+  "test": {
+   "n": 156,
+   "days": 78,
+   "net": -22.363,
+   "base": -17.056,
+   "stress": -24.822,
+   "lower": -0.2547,
+   "dd": 31.225,
+   "base_dd": 26.395,
+   "wins": 61
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|SELL|adaptive": {
+  "train": {
+   "n": 79,
+   "days": 42,
+   "net": 1.784,
+   "base": -3.32,
+   "stress": 0.635,
+   "lower": -0.5197,
+   "dd": 3.124,
+   "base_dd": 7.795,
+   "wins": 45
+  },
+  "test": {
+   "n": 115,
+   "days": 67,
+   "net": -5.686,
+   "base": 2.677,
+   "stress": -7.499,
+   "lower": -0.5664,
+   "dd": 13.17,
+   "base_dd": 16.222,
+   "wins": 50
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|SELL|be_half": {
+  "train": {
+   "n": 79,
+   "days": 42,
+   "net": 0.774,
+   "base": -3.32,
+   "stress": -0.375,
+   "lower": -0.3599,
+   "dd": 6.705,
+   "base_dd": 7.795,
+   "wins": 29
+  },
+  "test": {
+   "n": 115,
+   "days": 67,
+   "net": 1.293,
+   "base": 2.677,
+   "stress": -0.52,
+   "lower": -0.2848,
+   "dd": 14.564,
+   "base_dd": 16.222,
+   "wins": 42
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|SELL|be_one": {
+  "train": {
+   "n": 79,
+   "days": 42,
+   "net": -3.29,
+   "base": -3.32,
+   "stress": -4.439,
+   "lower": -0.0018,
+   "dd": 7.795,
+   "base_dd": 7.795,
+   "wins": 38
+  },
+  "test": {
+   "n": 115,
+   "days": 67,
+   "net": 2.342,
+   "base": 2.677,
+   "stress": 0.529,
+   "lower": -0.0225,
+   "dd": 16.222,
+   "base_dd": 16.222,
+   "wins": 56
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|SELL|cut_half": {
+  "train": {
+   "n": 79,
+   "days": 42,
+   "net": -6.624,
+   "base": -3.32,
+   "stress": -7.773,
+   "lower": -0.563,
+   "dd": 10.7,
+   "base_dd": 7.795,
+   "wins": 27
+  },
+  "test": {
+   "n": 115,
+   "days": 67,
+   "net": -4.95,
+   "base": 2.677,
+   "stress": -6.762,
+   "lower": -0.5863,
+   "dd": 17.119,
+   "base_dd": 16.222,
+   "wins": 40
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|SELL|invalidation": {
+  "train": {
+   "n": 79,
+   "days": 42,
+   "net": -7.509,
+   "base": -3.32,
+   "stress": -8.658,
+   "lower": -0.6819,
+   "dd": 9.912,
+   "base_dd": 7.795,
+   "wins": 32
+  },
+  "test": {
+   "n": 115,
+   "days": 67,
+   "net": -2.905,
+   "base": 2.677,
+   "stress": -4.718,
+   "lower": -0.5236,
+   "dd": 16.059,
+   "base_dd": 16.222,
+   "wins": 43
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|SELL|lock_half": {
+  "train": {
+   "n": 79,
+   "days": 42,
+   "net": 3.193,
+   "base": -3.32,
+   "stress": 2.044,
+   "lower": -0.3289,
+   "dd": 5.515,
+   "base_dd": 7.795,
+   "wins": 51
+  },
+  "test": {
+   "n": 115,
+   "days": 67,
+   "net": -3.063,
+   "base": 2.677,
+   "stress": -4.876,
+   "lower": -0.4389,
+   "dd": 13.887,
+   "base_dd": 16.222,
+   "wins": 69
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|SELL|lock_one": {
+  "train": {
+   "n": 79,
+   "days": 42,
+   "net": -5.791,
+   "base": -3.32,
+   "stress": -6.94,
+   "lower": -0.27,
+   "dd": 9.959,
+   "base_dd": 7.795,
+   "wins": 39
+  },
+  "test": {
+   "n": 115,
+   "days": 67,
+   "net": 2.459,
+   "base": 2.677,
+   "stress": 0.646,
+   "lower": -0.0666,
+   "dd": 16.21,
+   "base_dd": 16.222,
+   "wins": 57
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|SELL|staged": {
+  "train": {
+   "n": 79,
+   "days": 42,
+   "net": 0.447,
+   "base": -3.32,
+   "stress": -0.702,
+   "lower": -0.4212,
+   "dd": 5.007,
+   "base_dd": 7.795,
+   "wins": 51
+  },
+  "test": {
+   "n": 115,
+   "days": 67,
+   "net": -4.977,
+   "base": 2.677,
+   "stress": -6.79,
+   "lower": -0.4674,
+   "dd": 14.437,
+   "base_dd": 16.222,
+   "wins": 69
+  },
+  "enabled": false
+ },
+ "XAUUSD|DAY_TRADING|TREND_PULLBACK|SELL|structure": {
+  "train": {
+   "n": 79,
+   "days": 42,
+   "net": -6.536,
+   "base": -3.32,
+   "stress": -7.684,
+   "lower": -0.3641,
+   "dd": 8.996,
+   "base_dd": 7.795,
+   "wins": 39
+  },
+  "test": {
+   "n": 115,
+   "days": 67,
+   "net": 0.193,
+   "base": 2.677,
+   "stress": -1.62,
+   "lower": -0.215,
+   "dd": 15.594,
+   "base_dd": 16.222,
+   "wins": 57
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|BUY|adaptive": {
+  "train": {},
+  "test": {
+   "n": 174,
+   "days": 47,
+   "net": -25.014,
+   "base": -29.716,
+   "stress": -28.687,
+   "lower": -0.2928,
+   "dd": 35.985,
+   "base_dd": 40.877,
+   "wins": 76
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|BUY|be_half": {
+  "train": {},
+  "test": {
+   "n": 174,
+   "days": 47,
+   "net": -30.917,
+   "base": -29.716,
+   "stress": -34.59,
+   "lower": -0.3294,
+   "dd": 42.464,
+   "base_dd": 40.877,
+   "wins": 41
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|BUY|be_one": {
+  "train": {},
+  "test": {
+   "n": 174,
+   "days": 47,
+   "net": -28.731,
+   "base": -29.716,
+   "stress": -32.404,
+   "lower": -0.0524,
+   "dd": 39.891,
+   "base_dd": 40.877,
+   "wins": 51
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|BUY|cut_half": {
+  "train": {},
+  "test": {
+   "n": 174,
+   "days": 47,
+   "net": -20.722,
+   "base": -29.716,
+   "stress": -24.395,
+   "lower": -0.1601,
+   "dd": 30.867,
+   "base_dd": 40.877,
+   "wins": 43
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|BUY|invalidation": {
+  "train": {},
+  "test": {
+   "n": 174,
+   "days": 47,
+   "net": -32.027,
+   "base": -29.716,
+   "stress": -35.7,
+   "lower": -0.4035,
+   "dd": 43.194,
+   "base_dd": 40.877,
+   "wins": 55
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|BUY|lock_half": {
+  "train": {},
+  "test": {
+   "n": 174,
+   "days": 47,
+   "net": -24.229,
+   "base": -29.716,
+   "stress": -27.902,
+   "lower": -0.2535,
+   "dd": 35.782,
+   "base_dd": 40.877,
+   "wins": 78
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|BUY|lock_one": {
+  "train": {},
+  "test": {
+   "n": 174,
+   "days": 47,
+   "net": -29.331,
+   "base": -29.716,
+   "stress": -33.004,
+   "lower": -0.081,
+   "dd": 39.866,
+   "base_dd": 40.877,
+   "wins": 51
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|BUY|staged": {
+  "train": {},
+  "test": {
+   "n": 174,
+   "days": 47,
+   "net": -24.793,
+   "base": -29.716,
+   "stress": -28.466,
+   "lower": -0.2691,
+   "dd": 35.72,
+   "base_dd": 40.877,
+   "wins": 78
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|BUY|structure": {
+  "train": {},
+  "test": {
+   "n": 174,
+   "days": 47,
+   "net": -29.807,
+   "base": -29.716,
+   "stress": -33.48,
+   "lower": -0.14,
+   "dd": 40.33,
+   "base_dd": 40.877,
+   "wins": 52
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|SELL|adaptive": {
+  "train": {},
+  "test": {
+   "n": 152,
+   "days": 44,
+   "net": -24.2,
+   "base": -20.083,
+   "stress": -27.375,
+   "lower": -0.5589,
+   "dd": 28.517,
+   "base_dd": 26.826,
+   "wins": 64
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|SELL|be_half": {
+  "train": {},
+  "test": {
+   "n": 152,
+   "days": 44,
+   "net": -19.879,
+   "base": -20.083,
+   "stress": -23.054,
+   "lower": -0.3131,
+   "dd": 24.833,
+   "base_dd": 26.826,
+   "wins": 32
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|SELL|be_one": {
+  "train": {},
+  "test": {
+   "n": 152,
+   "days": 44,
+   "net": -20.083,
+   "base": -20.083,
+   "stress": -23.259,
+   "lower": 0.0,
+   "dd": 26.826,
+   "base_dd": 26.826,
+   "wins": 41
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|SELL|cut_half": {
+  "train": {},
+  "test": {
+   "n": 152,
+   "days": 44,
+   "net": -21.591,
+   "base": -20.083,
+   "stress": -24.767,
+   "lower": -0.5099,
+   "dd": 26.329,
+   "base_dd": 26.826,
+   "wins": 30
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|SELL|invalidation": {
+  "train": {},
+  "test": {
+   "n": 152,
+   "days": 44,
+   "net": -26.004,
+   "base": -20.083,
+   "stress": -29.18,
+   "lower": -0.5277,
+   "dd": 30.591,
+   "base_dd": 26.826,
+   "wins": 46
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|SELL|lock_half": {
+  "train": {},
+  "test": {
+   "n": 152,
+   "days": 44,
+   "net": -19.332,
+   "base": -20.083,
+   "stress": -22.508,
+   "lower": -0.4183,
+   "dd": 25.046,
+   "base_dd": 26.826,
+   "wins": 71
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|SELL|lock_one": {
+  "train": {},
+  "test": {
+   "n": 152,
+   "days": 44,
+   "net": -21.502,
+   "base": -20.083,
+   "stress": -24.678,
+   "lower": -0.1425,
+   "dd": 28.318,
+   "base_dd": 26.826,
+   "wins": 41
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|SELL|staged": {
+  "train": {},
+  "test": {
+   "n": 152,
+   "days": 44,
+   "net": -19.307,
+   "base": -20.083,
+   "stress": -22.482,
+   "lower": -0.4161,
+   "dd": 25.02,
+   "base_dd": 26.826,
+   "wins": 71
+  },
+  "enabled": false
+ },
+ "XAUUSD|SCALP|TREND_PULLBACK|SELL|structure": {
+  "train": {},
+  "test": {
+   "n": 152,
+   "days": 44,
+   "net": -21.719,
+   "base": -20.083,
+   "stress": -24.895,
+   "lower": -0.1754,
+   "dd": 27.776,
+   "base_dd": 26.826,
+   "wins": 41
+  },
+  "enabled": false
+ },
+ "XAUUSD|SWING|TREND_PULLBACK|SELL|adaptive": {
+  "train": {
+   "n": 42,
+   "days": 28,
+   "net": 5.131,
+   "base": 32.347,
+   "stress": 4.672,
+   "lower": -1.9889,
+   "dd": 1.917,
+   "base_dd": 2.688,
+   "wins": 24
+  },
+  "test": {
+   "n": 72,
+   "days": 51,
+   "net": 4.486,
+   "base": 12.013,
+   "stress": 3.693,
+   "lower": -0.6641,
+   "dd": 2.717,
+   "base_dd": 4.691,
+   "wins": 32
+  },
+  "enabled": false
+ },
+ "XAUUSD|SWING|TREND_PULLBACK|SELL|be_half": {
+  "train": {
+   "n": 42,
+   "days": 28,
+   "net": 22.257,
+   "base": 32.347,
+   "stress": 21.798,
+   "lower": -1.0074,
+   "dd": 2.14,
+   "base_dd": 2.688,
+   "wins": 18
+  },
+  "test": {
+   "n": 72,
+   "days": 51,
+   "net": 16.363,
+   "base": 12.013,
+   "stress": 15.57,
+   "lower": -0.1755,
+   "dd": 2.97,
+   "base_dd": 4.691,
+   "wins": 32
+  },
+  "enabled": false
+ },
+ "XAUUSD|SWING|TREND_PULLBACK|SELL|be_one": {
+  "train": {
+   "n": 42,
+   "days": 28,
+   "net": 31.534,
+   "base": 32.347,
+   "stress": 31.074,
+   "lower": -0.0931,
+   "dd": 2.776,
+   "base_dd": 2.688,
+   "wins": 30
+  },
+  "test": {
+   "n": 72,
+   "days": 51,
+   "net": 11.925,
+   "base": 12.013,
+   "stress": 11.132,
+   "lower": -0.0078,
+   "dd": 4.691,
+   "base_dd": 4.691,
+   "wins": 44
+  },
+  "enabled": false
+ },
+ "XAUUSD|SWING|TREND_PULLBACK|SELL|cut_half": {
+  "train": {
+   "n": 42,
+   "days": 28,
+   "net": 15.26,
+   "base": 32.347,
+   "stress": 14.801,
+   "lower": -1.43,
+   "dd": 2.319,
+   "base_dd": 2.688,
+   "wins": 21
+  },
+  "test": {
+   "n": 72,
+   "days": 51,
+   "net": 8.888,
+   "base": 12.013,
+   "stress": 8.095,
+   "lower": -0.4166,
+   "dd": 5.224,
+   "base_dd": 4.691,
+   "wins": 35
+  },
+  "enabled": false
+ },
+ "XAUUSD|SWING|TREND_PULLBACK|SELL|invalidation": {
+  "train": {
+   "n": 42,
+   "days": 28,
+   "net": 8.92,
+   "base": 32.347,
+   "stress": 8.461,
+   "lower": -1.8164,
+   "dd": 2.161,
+   "base_dd": 2.688,
+   "wins": 21
+  },
+  "test": {
+   "n": 72,
+   "days": 51,
+   "net": 4.179,
+   "base": 12.013,
+   "stress": 3.386,
+   "lower": -0.6522,
+   "dd": 2.682,
+   "base_dd": 4.691,
+   "wins": 29
+  },
+  "enabled": false
+ },
+ "XAUUSD|SWING|TREND_PULLBACK|SELL|lock_half": {
+  "train": {
+   "n": 42,
+   "days": 28,
+   "net": 17.01,
+   "base": 32.347,
+   "stress": 16.551,
+   "lower": -1.3163,
+   "dd": 1.669,
+   "base_dd": 2.688,
+   "wins": 37
+  },
+  "test": {
+   "n": 72,
+   "days": 51,
+   "net": 16.726,
+   "base": 12.013,
+   "stress": 15.933,
+   "lower": -0.2361,
+   "dd": 2.504,
+   "base_dd": 4.691,
+   "wins": 56
+  },
+  "enabled": false
+ },
+ "XAUUSD|SWING|TREND_PULLBACK|SELL|lock_one": {
+  "train": {
+   "n": 42,
+   "days": 28,
+   "net": 29.677,
+   "base": 32.347,
+   "stress": 29.218,
+   "lower": -0.3325,
+   "dd": 2.276,
+   "base_dd": 2.688,
+   "wins": 33
+  },
+  "test": {
+   "n": 72,
+   "days": 51,
+   "net": 11.697,
+   "base": 12.013,
+   "stress": 10.904,
+   "lower": -0.1126,
+   "dd": 5.825,
+   "base_dd": 4.691,
+   "wins": 45
+  },
+  "enabled": false
+ },
+ "XAUUSD|SWING|TREND_PULLBACK|SELL|staged": {
+  "train": {
+   "n": 42,
+   "days": 28,
+   "net": 14.141,
+   "base": 32.347,
+   "stress": 13.682,
+   "lower": -1.5603,
+   "dd": 1.669,
+   "base_dd": 2.688,
+   "wins": 37
+  },
+  "test": {
+   "n": 72,
+   "days": 51,
+   "net": 14.82,
+   "base": 12.013,
+   "stress": 14.027,
+   "lower": -0.3417,
+   "dd": 3.81,
+   "base_dd": 4.691,
+   "wins": 56
+  },
+  "enabled": false
+ },
+ "XAUUSD|SWING|TREND_PULLBACK|SELL|structure": {
+  "train": {
+   "n": 42,
+   "days": 28,
+   "net": 20.551,
+   "base": 32.347,
+   "stress": 20.092,
+   "lower": -1.0578,
+   "dd": 2.167,
+   "base_dd": 2.688,
+   "wins": 32
+  },
+  "test": {
+   "n": 72,
+   "days": 51,
+   "net": 10.666,
+   "base": 12.013,
+   "stress": 9.873,
+   "lower": -0.2878,
+   "dd": 5.374,
+   "base_dd": 4.691,
+   "wins": 45
+  },
+  "enabled": false
+ }
+}

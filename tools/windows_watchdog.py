@@ -10,16 +10,18 @@ import psutil
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from tools.hm_supervisor import demo_identity, fetch_health
-from jarvis.common.single_instance import acquire_engine_lock
+from jarvis.common.single_instance import AlreadyRunningError, acquire_engine_lock
 
 DATA = ROOT / "data"
 LOG = DATA / "logs"
 OFF = DATA / "engine_keepalive.off"
+_CONSOLE_PY = Path(sys.executable).with_name("python.exe")
+PYTHON_EXE = _CONSOLE_PY if _CONSOLE_PY.exists() else Path(sys.executable)
 
 
 def monitor_orphan(p):
     # Only manage our own demo child. Never replace a responsive engine.
-    if p.parent() or Path(p.cwd()) != ROOT or Path(p.exe()) != Path(sys.executable):
+    if p.parent() or Path(p.cwd()) != ROOT or Path(p.exe()) != PYTHON_EXE:
         return
     if not (LOG / f"supervisor-{p.ppid()}.beat").exists():
         return
@@ -41,7 +43,11 @@ def monitor_orphan(p):
 def check():
     if OFF.exists():
         return
-    acquire_engine_lock("windows_watchdog", str(DATA))
+    try:
+        acquire_engine_lock("windows_watchdog", str(DATA))
+    except AlreadyRunningError:
+        logging.info("Another watchdog probe is active; skipping duplicate check")
+        return
     engines = []
     for p in psutil.process_iter(["name"]):
         if not (p.info["name"] or "").lower().startswith("python"):
@@ -55,7 +61,7 @@ def check():
                 engines.append(p)
                 continue
             if (args[1:] == ["-B", str(ROOT / "tools" / "hm_supervisor.py"), "demo"]
-                    and Path(p.exe()) == Path(sys.executable) and beat.exists()
+                    and Path(p.exe()) == PYTHON_EXE and beat.exists()
                     and p.create_time() <= beat.stat().st_mtime < time.time()-240):
                 logging.error("Stale managed supervisor %s; stopping parent only", p.pid)
                 p.terminate()
@@ -79,7 +85,7 @@ def check():
     if OFF.exists():
         return
     with (LOG / "supervised-demo.log").open("ab") as output:
-        child = subprocess.Popen([sys.executable, "-B", str(ROOT / "tools" / "hm_supervisor.py"), "demo"],
+        child = subprocess.Popen([str(PYTHON_EXE), "-B", str(ROOT / "tools" / "hm_supervisor.py"), "demo"],
             cwd=ROOT, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
             creationflags=subprocess.CREATE_NO_WINDOW, env=dict(os.environ, HM_WINDOWS_WATCH="1",
             HM_WATCH_PIN=identity, PYTHONIOENCODING="utf-8"))

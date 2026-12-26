@@ -1,0 +1,154 @@
+"""Forward-only, demo quotes. Independent of all order APIs."""
+import json
+import math
+import time
+from datetime import datetime, timezone
+
+import pandas as pd
+
+from jarvis.forward_tests import gold_asia as gold, solusd_h4_trend as sol
+from jarvis.forward_tests.session_trials import (
+    GOLD, SOL, FILE, VERSION, financing, sol_filter, score,
+)
+from tools.research.momentum_forward import invalidate
+
+
+def clock(stamp):
+    return gold.broker_time(datetime.fromtimestamp(stamp/1000, timezone.utc))
+
+
+def settle(s, symbol, ticks, now, spec):
+    for stamp, bid, ask in ticks:
+        for name, p in list(s["open"].items()):
+            if stamp <= p["last"]:
+                continue
+            if stamp-p["last"] > 60000 or not (0 < bid < ask and math.isfinite(ask)):
+                invalidate(s, now, "tick gap")
+                return
+            side = p["side"]
+            if stamp >= p["midnight"]:
+                if symbol == SOL:
+                    p["carry"] += financing(spec, side)/p["risk"]
+                p["midnight"] += 86400000
+            p["last"] = stamp
+            gross = side*((bid if side == 1 else ask)-p["entry"])/p["risk"]
+            reason = "stop" if gross <= -1 else None
+            if symbol == SOL and gross >= sol.TP_RR:
+                reason, gross = "target", sol.TP_RR
+            if symbol == GOLD and stamp >= p["deadline"] and not reason:
+                reason = "time"
+            if reason:
+                net = gross-.02-p["carry"]
+                s["closed"].append(dict(p, reason=reason, gross=gross, net=net,
+                    stress=net-p["spread_r"], pct=gross*p["risk"]/p["entry"]*100))
+                del s["open"][name]
+
+
+def enter(mt, s, symbol, stamp, bid, ask, spec, offset):
+    bt = clock(stamp)
+    day = bt.date().isoformat()
+    seconds = bt.hour*3600 + bt.minute*60 + bt.second
+    midnight = stamp-stamp%1000+(86400-seconds)*1000
+    spread = ask-bid
+    if symbol == GOLD:
+        if gold.action(bt, None, s.get("day")) != "BUY" or s["open"]:
+            return
+        risk = ask*gold.stop_pct_for_equity(mt.account_info().equity, ask, spec._asdict())
+        if risk <= spread:
+            s["status"] = "risk blocked"
+            return
+        side, ok, s["day"] = 1, True, day
+    else:
+        if seconds % 14400 >= sol.ENTRY_WINDOW.total_seconds():
+            return
+        hour = stamp//1000-seconds%14400
+        if hour <= s["bar"]:
+            return
+        raw = mt.copy_rates_from_pos(symbol, mt.TIMEFRAME_H4, 1, 250)
+        bars = pd.DataFrame(raw)
+        if (len(bars) != 250 or bars.time.iloc[-1]-offset+14400 != hour
+                or not bars.time.is_monotonic_increasing or not bars.time.is_unique):
+            s.update(healthy=False, status="missing H4")
+            return
+        signal = sol.evaluate(bars)
+        side = signal["entry"]
+        if not side:
+            s.update(bar=hour, status="no crossover")
+            return
+        from jarvis.data.symbol_registry import resolve
+        reg = resolve(sol.SYMBOL)
+        if spread > reg.max_spread_pips * reg.pip_size > 0:
+            s["status"] = "spread blocked"
+            return
+        risk = min(sol.STOP_ATR*signal["atr"], (ask if side == 1 else bid)*sol.SL_CAP_PCT)+spread
+        if not math.isfinite(risk) or risk <= spread:
+            raise ValueError("invalid risk")
+        ok = sol_filter(bars, side, risk, spread, financing(spec, side))
+        s["bar"] = hour
+    s["status"] = "accepted" if ok else "candidate filtered"
+    for name in ("reference", "candidate"):
+        if name in s["open"] or (name == "candidate" and not ok):
+            continue
+        deadline = midnight - (21 if name == "candidate" else 14)*3600000
+        s["open"][name] = dict(variant=name, opened=stamp, last=stamp,
+            entry=ask if side == 1 else bid, side=side, risk=risk, carry=0.,
+            midnight=midnight, deadline=deadline if symbol == GOLD else None, spread_r=spread/risk)
+
+
+def observe(mt, s, symbol, now, offset):
+    s["healthy"] = False
+    tick = mt.symbol_info_tick(symbol)
+    if not tick or not 0 < tick.bid < tick.ask or not math.isfinite(tick.ask):
+        s["status"] = "missing book"
+        return
+    stamp = int(tick.time_msc)-offset*1000
+    if not 0 <= now-stamp/1000 <= 10:
+        s["status"] = "closed or stale"
+        return
+    spec = mt.symbol_info(symbol)
+    if s["open"]:
+        start = min(p["last"] for p in s["open"].values())
+        if stamp-start > 60000:
+            invalidate(s, now, "observer interruption")
+            return
+        if stamp > start:
+            def utc(x):
+                return datetime.fromtimestamp(x/1000+offset, timezone.utc)
+            raw = mt.copy_ticks_range(symbol, utc(start-1000), utc(stamp+1000), mt.COPY_TICKS_ALL)
+            if raw is None:
+                s["status"] = "missing ticks"
+                return
+            ticks = [(int(t["time_msc"])-offset*1000, float(t["bid"]), float(t["ask"]))
+                     for t in raw if start < int(t["time_msc"])-offset*1000 <= stamp]
+            if not ticks or ticks[-1][0]!=stamp or any(a[0]>b[0] for a,b in zip(ticks,ticks[1:])):
+                s["status"] = "incomplete ticks"
+                return
+            if any(b[0]-a[0]>60000 for a,b in zip(ticks,ticks[1:])):
+                invalidate(s, now, "tick gap")
+                return
+            gaps = len(s["gaps"])
+            settle(s, symbol, ticks, now, spec)
+            if len(s["gaps"]) != gaps:
+                return
+    enter(mt, s, symbol, stamp, tick.bid, tick.ask, spec, offset)
+    s.update(healthy=True, fresh=stamp/1000)
+
+
+def status():
+    try:
+        data = json.loads(FILE.read_text())
+        now = time.time()
+        print("Asia/SOL age seconds", round(now-data["updated"]))
+        for symbol, s in data["symbols"].items():
+            print(symbol, s["status"], "open", list(s["open"]), "gaps", len(s["gaps"]), score(symbol,s,now))
+    except (OSError, ValueError, LookupError, TypeError, ArithmeticError):
+        print("Asia/SOL evidence unavailable")
+
+
+if __name__ == "__main__":
+    import sys
+    if "--status" in sys.argv:
+        status()
+    else:
+        from tools.research.risk_shadow import main
+        main(FILE, VERSION, (GOLD, SOL), observe)

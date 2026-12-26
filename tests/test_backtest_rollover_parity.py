@@ -47,6 +47,18 @@ def test_entry_hour_veto_uses_the_fill_time(symbol, bar, tf, blocked):
     assert bool(entry_hour_vetoes(symbol, pd.Timestamp(bar), tf)) is blocked
 
 
+def _controlled_entries(monkeypatch):
+    from types import SimpleNamespace
+    from jarvis.intelligence.decision_engine import DecisionEngine
+    from jarvis.risk.risk_engine import RiskEngine
+    forced = SimpleNamespace(decision="EXECUTE", bias="BUY", entry_price=50000.,
+                             stop_loss=49500., take_profit=51000., strategy="TREND_FOLLOWING",
+                             ai_score=90., risk_reward_ratio=2., master_confluence_tier="A")
+    monkeypatch.setattr(DecisionEngine, "evaluate", lambda *a, **kw: forced)
+    monkeypatch.setattr(RiskEngine, "authorize_execution",
+                        lambda *a, **kw: dict(authorized=True, lots=0.01))
+
+
 def _btc_run(monkeypatch, mode):
     import os
     from jarvis.backtesting.engine import BacktestEngine
@@ -72,6 +84,8 @@ def _carried(trades):
 
 def test_engine_run_holds_no_trade_through_a_rollover(monkeypatch):
     """A real run on cached MT5 bars (crypto, so the hour blackouts do not empty it)."""
+    # Exercise the real fill and exit path independently of changing strategy gates.
+    _controlled_entries(monkeypatch)
     res = _btc_run(monkeypatch, "enforce")
     assert res["trades"], "no trades: the check below would pass vacuously"
     assert _carried(res["trades"]) == []
@@ -81,21 +95,13 @@ def test_engine_run_holds_no_trade_through_a_rollover(monkeypatch):
 @pytest.mark.parametrize("mode,expected", [("shadow", True), ("enforce", False)])
 def test_the_same_run_carries_trades_only_without_the_rule(monkeypatch, mode, expected):
     """Control the entry so a change in available BTC signals cannot invalidate the test."""
-    from types import SimpleNamespace
     from jarvis.backtesting.engine import BacktestEngine
     from jarvis.config.settings import SETTINGS
-    from jarvis.intelligence.decision_engine import DecisionEngine
-    from jarvis.risk.risk_engine import RiskEngine
     monkeypatch.setattr(SETTINGS.monitor_layers, "rollover_flatten", mode)
     times = pd.date_range(end="2026-10-15 23:00", periods=106, freq="h")
     df = pd.DataFrame(dict(time=times, open=50000., high=50010., low=49990.,
                            close=50000., volume=500))
-    forced = SimpleNamespace(decision="EXECUTE", bias="BUY", entry_price=50000.,
-                             stop_loss=49500., take_profit=51000., strategy="TREND_FOLLOWING",
-                             ai_score=90., risk_reward_ratio=2., master_confluence_tier="A")
-    monkeypatch.setattr(DecisionEngine, "evaluate", lambda *a, **kw: forced)
-    monkeypatch.setattr(RiskEngine, "authorize_execution",
-                        lambda *a, **kw: dict(authorized=True, lots=0.01))
+    _controlled_entries(monkeypatch)
     trades = BacktestEngine().run_backtest(df_h1=df, symbol="BTCUSD", start_bar_idx=100,
                                            timeframe="H1")["trades"]
     assert trades and trades[0]["open_time"] == times[101]

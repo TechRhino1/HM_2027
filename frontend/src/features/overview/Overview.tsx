@@ -10,6 +10,7 @@ import { Explain } from "../../components/Explain";
 import { api } from "../../lib/api";
 import { useFeedback } from "../../components/feedback";
 import { Today } from "./Today";
+import { recentCloses } from "./recent";
 import { Attention } from "./Attention";
 import { loadLayout, move, moveTo, resetLayout, saveLayout, setHidden, toggleSpan, WIDGETS, type WidgetId, type WidgetState } from "./layout";
 import { EquityDrill, MarketPulse, Sparkline, PositionsDrill, PositionsWidget, SinceLastLooked, TimelineWidget, TodayTradesDrill, WatchlistWidget } from "./Widgets";
@@ -36,12 +37,10 @@ export default function Overview({ go }: { sub: string; go: (r: string) => void 
   const { telemetry, risk, setSymbol, askAI } = useStore();
   const acc = telemetry?.account;
   const ccy = acc?.currency || "USD";
-  // The API's day window matches the open or the close: fetch two days and keep what CLOSED in the last 24 h.
-  const todayRaw = usePoll<ClosedTrade[]>("/api/history?days=2&limit=1000&origin=broker", 60000);
+  const todayRaw = usePoll<ClosedTrade[]>("/api/history?days=7&limit=1000&origin=broker", 60000);
   const today = useMemo(() => {
-    const since = Date.now() - 86_400_000;
     const data = Array.isArray(todayRaw.data)
-      ? todayRaw.data.filter((t) => isClosed(t) && (parseTime(t.closed_at || t.exit_time || t.timestamp)?.getTime() ?? 0) >= since)
+      ? recentCloses(todayRaw.data, 24).trades
       : todayRaw.data;
     return { ...todayRaw, data };
   }, [todayRaw]);
@@ -87,7 +86,7 @@ export default function Overview({ go }: { sub: string; go: (r: string) => void 
       case "timeline": return <TimelineWidget go={go} />;
       case "guardrails": return <Guardrails ccy={ccy} />;
       case "exposure": return <Exposure ccy={ccy} go={go} onSymbol={(s) => { setSymbol(s); go("trade"); }} />;
-      case "trades": return <TodayActivity trades={today.data} loading={today.loading} error={today.error} ccy={ccy} go={go} onDrill={() => setDrill("today")} />;
+      case "trades": return <TodayActivity trades={todayRaw.data} loading={today.loading} error={today.error} ccy={ccy} go={go} onDrill={() => setDrill("today")} />;
       case "pulse": return <MarketPulse go={go} />;
       case "watchlist": return <WatchlistWidget go={go} />;
       case "hours": return <MarketHours />;
@@ -276,29 +275,40 @@ function Exposure({ ccy, go, onSymbol }: { ccy: string; go: (r: string) => void;
 }
 
 function TodayActivity({ trades, loading, error, ccy, go, onDrill }: { trades?: ClosedTrade[]; loading: boolean; error: string | null; ccy: string; go: (r: string) => void; onDrill: () => void }) {
+  const account = useStore().telemetry?.account;
+  const rows = Array.isArray(trades) ? trades : [];
+  const two = recentCloses(rows, 48);
+  const day = recentCloses(rows, 24);
+  const net48 = two.trades.reduce((sum, t) => sum + pnlOf(t), 0);
   const s = useMemo(() => {
     const closedAt = (t: ClosedTrade) => parseTime(t.closed_at || t.exit_time || t.timestamp)?.getTime() ?? 0;
-    const list = (Array.isArray(trades) ? trades : []).filter(isMeasured).sort((a, b) => closedAt(a) - closedAt(b));
+    const list = day.trades.filter(isMeasured).sort((a, b) => closedAt(a) - closedAt(b));
     const pnls = list.map(pnlOf);
     const wins = pnls.filter((p) => p > 0).length;
     const net = pnls.reduce((a, b) => a + b, 0);
     const steps = waterfallSteps(list.map((t) => ({ label: `${cleanSymbol(t.symbol)} #${t.ticket}`, pnl: pnlOf(t) })));
     return { n: list.length, wins, net, steps, best: pnls.length ? Math.max(...pnls) : undefined, worst: pnls.length ? Math.min(...pnls) : undefined };
-  }, [trades]);
+  }, [day.trades]);
   return (
-    <Card title="Today's closed trades" sub="Last 24 hours, from the trade journal"
+    <Card title="Broker results" sub="Rolling windows · open P&L excluded from realised totals"
       actions={<button className="btn sm" onClick={() => go("portfolio/history")}>Open journal</button>}>
-      {error && !trades ? <ErrorNote error={error} /> : loading && !trades ? <Loading /> : !s.n ? <Empty title="No trades closed today" icon="clock" /> : (
+      {error ? <ErrorNote error={error} /> : loading && !trades ? <Loading /> : !Array.isArray(trades) || two.incomplete ? <Empty title="Incomplete trade history" /> : <>
+      <div className="grid cols-2" style={{ gap: 10 }}>
+        <MiniStat label={`48h realised · ${two.trades.length} closed`} value={two.trades.length ? signedMoney(net48, ccy) : "No closes"} />
+        <MiniStat label="Open P&L now" value={signedMoney(account?.profit, ccy)} />
+      </div>
+      <p className="faint">{two.last ? "Last close · " + new Date(two.last).toLocaleString() : "No closes in seven days"}</p>
+      {!s.n ? <Empty title="No trades closed in 24h" icon="clock" /> : (
         <div className="stack" style={{ gap: 10 }}>
         <Waterfall steps={s.steps} fmt={(v) => signedMoney(v, ccy)} onPick={onDrill} />
         <div className="grid cols-2" style={{ gap: 10 }}>
-          <MiniStat label="Trades" value={`${s.n} (${s.wins} won)`} />
+          <MiniStat label="24h trades" value={`${s.n} (${s.wins} won)`} />
           <MiniStat label="Win rate" value={pct((s.wins / s.n) * 100, 0)} />
           <MiniStat label="Net realised" value={signedMoney(s.net, ccy)} valueClass={tone(s.net)} />
           <MiniStat label="Best / worst" value={`${signedMoney(s.best, ccy)} / ${signedMoney(s.worst, ccy)}`} />
         </div>
         </div>
-      )}
+      )}</>}
     </Card>
   );
 }

@@ -10,6 +10,7 @@ from jarvis.config.settings import SETTINGS
 from jarvis.data.broker_time import server_epoch_to_utc
 from jarvis.execution.broker_lock import locked
 from .base import _LeadBase, forward_test_enabled
+from . import momentum_trials as trials
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +30,7 @@ class _BarForwardTest(_LeadBase):
     PERIOD = "1h"
     ENTRY_SECONDS = 180
     HISTORY = 60
+    CHECK_CONNECTION = False
 
     def evaluate(self, df):
         return signal(df, self.LENGTH)
@@ -54,13 +56,24 @@ class _BarForwardTest(_LeadBase):
         account = locked(mt5.account_info)
         if not account or account.trade_mode != mt5.ACCOUNT_TRADE_MODE_DEMO:
             return "demo account unconfirmed"
+        if self.CHECK_CONNECTION:
+            terminal = locked(mt5.terminal_info)
+            if not terminal or not terminal.connected:
+                # Cached account and position data survive a disconnect. Do
+                # not resolve broker time from stale ticks, consume an entry
+                # or repeatedly submit a known-impossible close. The next
+                # connected poll re-reads positions and handles overdue exits.
+                return "MT5 offline; rechecking positions on reconnect"
         positions = locked(mt5.positions_get, symbol=client.resolve_symbol_name(sym))
         if positions is None:
             return "positions unavailable"
         now = pd.Timestamp.now(tz="UTC")
         bar = now.floor(self.PERIOD)
+        original_tag = f"{self.TAG}_{sym}"
+        candidate_tag = trials.TAGS.get(sym) if self.CHECK_CONNECTION else None
         for pos in positions:
-            if pos.magic == client.magic_number and pos.comment == f"{self.TAG}_{sym}":
+            if pos.magic == client.magic_number and (pos.comment == original_tag or
+                                                    (candidate_tag and pos.comment == candidate_tag)):
                 start = pd.Timestamp(server_epoch_to_utc(pos.time, mt5, (sym,))).floor(self.PERIOD)
                 if bar >= start + pd.Timedelta(minutes=self.HOLD_MIN):
                     self._close(pos, self.EXIT_REASON)
@@ -88,6 +101,13 @@ class _BarForwardTest(_LeadBase):
             return "spread outside limit"
         if self._halted():
             return "risk halt"
+        # No parallel order path. Both versions share the slot, reservation,
+        # timeout handling, sizing and the original pre-send risk checks.
+        upgraded = bool(candidate_tag and self.orch.mode == "demo"
+                        and trials.released(sym, account, now.timestamp()))
+        if upgraded and not trials.confirms(sym, df, side, risk):
+            self._last_bar[sym] = bar
+            return "validated momentum filter declined signal"
         # Reserve before submission, including ambiguous broker outcomes and restarts.
         state = Path("data/forward_tests") / f"{self.STATE}_{account.login}.txt"
         state.parent.mkdir(parents=True, exist_ok=True)
@@ -97,7 +117,8 @@ class _BarForwardTest(_LeadBase):
             return "signal bar already attempted"
         state.write_text(str(epoch))
         self._last_bar[sym] = bar
-        result = self._enter(sym, side, tick["ask" if side > 0 else "bid"], risk, 2.)
+        kwargs = {"comment": candidate_tag} if upgraded else {}
+        result = self._enter(sym, side, tick["ask" if side > 0 else "bid"], risk, 2., **kwargs)
         if not result:
             return "entry skipped or unconfirmed"
         if result.get("status") == "BLOCKED" and result.get("pre_send_rejected"):
@@ -114,6 +135,7 @@ class _BarForwardTest(_LeadBase):
 
 
 class GoldMomentum(_BarForwardTest):
+    CHECK_CONNECTION = True
     HOLD_MIN, EXIT_REASON = 180, "TIME_3H"
     TAG = "FT_GM12"
     STRATEGY = "XAUUSD_H1_MOMENTUM"
@@ -133,6 +155,7 @@ class GoldMomentum(_BarForwardTest):
 
 class BitcoinMomentum(_BarForwardTest):
     """crypto_regimes active-48-8. Crypto also trades on weekends."""
+    CHECK_CONNECTION = True
     HOLD_MIN, EXIT_REASON = 480, "TIME_8H"
     TAG = "FT_BM48"
     STRATEGY = "BTCUSD_H1_SESSION_MOMENTUM"

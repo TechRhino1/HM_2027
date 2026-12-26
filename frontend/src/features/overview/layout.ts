@@ -6,7 +6,7 @@ export type WidgetId =
 
 export const WIDGETS: Record<WidgetId, string> = {
   today: "Today", kpis: "Account KPIs", attention: "Needs attention", since: "Since you last looked", positions: "Positions", timeline: "Today timeline",
-  guardrails: "Risk guardrails", exposure: "Exposure", trades: "Today's closed trades", pulse: "Market pulse",
+  guardrails: "Risk guardrails", exposure: "Exposure", trades: "Broker results", pulse: "Market pulse",
   watchlist: "Watchlist", hours: "Market hours",
 };
 

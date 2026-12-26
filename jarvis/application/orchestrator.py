@@ -1033,7 +1033,7 @@ class JarvisOrchestrator:
             return None
         st = pm.get_status()
         return {k: st.get(k) for k in ("running", "thread_alive", "last_tick_at", "tick_errors",
-                                       "last_tick_error", "last_tick_ms", "monitored_symbols")}
+                                       "last_tick_error", "last_tick_ms", "monitored_symbols", "adaptive")}
 
     def _exit_quality_inputs(self, limit: int = 200) -> tuple:
         """([{"cell", "mfe_r", "exit_r", "stop_slip_r"}], {cell: engine evidence row}) for the last
@@ -1574,6 +1574,11 @@ class JarvisOrchestrator:
             _shadow = getattr(self.position_monitor, "exit_shadow", None)
             if _shadow is not None:
                 _shadow_rows = _shadow.pop(ticket, exit_price if exit_price > 0 else 0.0)
+                try:
+                    if self.mode == "demo" and hasattr(self.position_monitor, "adaptive"):
+                        _shadow_rows.extend(self.position_monitor.adaptive.pop(ticket, exit_price))
+                except Exception:
+                    logger.debug("Adaptive paper settlement unavailable", exc_info=True)
                 if exit_price > 0 and _shadow_rows:
                     database.TRADE_DB.record_shadow_exits(_shadow_rows, execution_mode=self.mode)
             # A price of 0 means the event did not carry one; pass it as None so

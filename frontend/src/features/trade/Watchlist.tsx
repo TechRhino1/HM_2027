@@ -46,7 +46,9 @@ export function Watchlist() {
               </div>
               <div style={{ textAlign: "right" }}>
                 <div className="mono">{s.bid > 0 ? price(s.bid, s.digits) : "—"}</div>
-                <Badge tone={sideTone(s.bias)}>{s.bias === "NEUTRAL" || s.bias === "HOLD" ? "flat" : s.bias.toLowerCase()}</Badge>
+                <span title="Scanner direction only. See Portfolio for actual profit and loss.">
+                  <Badge tone={sideTone(s.bias)}>Bias · {s.bias === "NEUTRAL" || s.bias === "HOLD" ? "flat" : s.bias.toLowerCase()}</Badge>
+                </span>
               </div>
             </div>
           ))}

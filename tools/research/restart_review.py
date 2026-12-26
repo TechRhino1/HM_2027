@@ -7,7 +7,7 @@ from collections import defaultdict
 
 from jarvis.data.deal_accounting import net_pnl, position_fills, total
 
-START = dt.datetime.fromisoformat("2026-12-18T10:49:19+00:00")
+START = dt.datetime.fromisoformat("2026-12-19T06:12:03+00:00")
 # Verified against UTC entry timestamps in the journal and terminal ticks at restart.
 BROKER_CUTOFF = START.timestamp() + 7200
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,9 +20,14 @@ def review(fills, positions, journal):
             groups[deal.position_id].append(deal)
     opened = {p.identifier: p for p in positions}
     carried, active, closed, incomplete = [], [], [], []
+    manual = []
     for pid, deals in groups.items():
         first, last, _, entries, exits = position_fills(deals)
         if first is None or first.magic != 888999:
+            continue
+        if "manualdesk" in (getattr(first, "comment", "") or "").lower():
+            if first.time >= BROKER_CUTOFF and last is not None and pid not in opened:
+                manual.append(net_pnl(deals))
             continue
         if any(d.entry == 2 for d in deals):
             incomplete.append(first.symbol)
@@ -51,7 +56,8 @@ def review(fills, positions, journal):
                 closed=len(pnl), wins=sum(v>0 for v in pnl), losses=sum(v<0 for v in pnl),
                 net=round(sum(pnl), 2), mean=round(sum(pnl)/len(pnl), 3) if pnl else None,
                 loss_details=[x for x in closed if x["net"]<0], new_open=active,
-                carried_open=carried, incomplete=incomplete)
+                carried_open=carried, incomplete=incomplete,
+                manual_closed=len(manual), manual_net=round(sum(manual), 2))
 
 
 def main():

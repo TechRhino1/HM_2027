@@ -43,6 +43,7 @@ from jarvis.forward_tests.index_dipbuy import rollovers, swap_frac
 logger = logging.getLogger("JARVIS_ForwardTest")
 
 TAG = "FT_GAS"
+EARLY_TAG = "FT_GAS_03"
 STRATEGY = "GOLD_ASIA_SESSION"
 STYLE = "INTRADAY_SESSION"
 SYMBOL = "GOLD.i#"
@@ -154,6 +155,13 @@ class GoldAsiaForwardTest:
             if variant_due and act != "EXIT":                            # an EXIT books both rows below
                 self._append(self.variant_path, self._row(o, float(tick["bid"]), now))
                 o["v_pending"] = False
+            if (o and act != "EXIT" and not o.get("v_pending") and not o.get("early_done")
+                    and bt.strftime("%H:%M") >= VARIANT_EXIT_AT and getattr(self.orch, "mode", None) == "demo"):
+                pos = self._real_position()
+                if pos is not None and pos.comment == EARLY_TAG and 0 <= tick.get("age_s", 1e9) <= 10:
+                    o["early_done"] = self._real_exit(early=True)
+                elif pos is not None:
+                    o["early_done"] = True
             if act == "BUY":
                 day = broker_time(now).date().isoformat()
                 ask = float(tick["ask"])
@@ -242,12 +250,19 @@ class GoldAsiaForwardTest:
         self._save()
         return True
 
-    def _real_exit(self, stopped: bool = False) -> bool:
+    def _real_exit(self, stopped: bool = False, early: bool = False) -> bool:
         """True once no real position is left; False when the close failed or the broker could not be read."""
         pos = self._real_position()
+        if early:
+            if (self.orch.mode != "demo" or pos is None or pos.comment != EARLY_TAG
+                    or getattr(pos, "magic", None) != self.orch.mt5_client.magic_number
+                    or getattr(pos, "symbol", "") not in (SYMBOL, "XAUUSD")):
+                return False
         if pos is None:  # already closed by the broker stop, the target or the monitor's lock
             return getattr(self.orch.mt5_client, "last_positions_ok", True) is not False   # a failed read is not "flat"
         reason = f"{TAG}_STOP" if stopped else f"{TAG}_SESSION_EXIT"
+        if early:
+            reason = f"{EARLY_TAG}_SESSION_EXIT"
         res = self.orch.mt5_client.close_position(pos.ticket)
         if res and res.get("status") in ("CLOSED", "PARTIALLY_CLOSED"):
             from jarvis.data import database
@@ -282,7 +297,9 @@ class GoldAsiaForwardTest:
             logger.info("%s real entry skipped: minimum lot exceeds the risk policy (shadow continues)", TAG)
             return
         from jarvis.forward_tests.research_leads import gated_forward_entry
-        res = gated_forward_entry(self.orch, SYMBOL, "BUY", lots, stop, 0.0, ask, comment=TAG, style=STYLE, strategy=STRATEGY,
+        from .session_trials import released
+        tag = EARLY_TAG if released(self.orch, SYMBOL) else TAG
+        res = gated_forward_entry(self.orch, SYMBOL, "BUY", lots, stop, 0.0, ask, comment=tag, style=STYLE, strategy=STRATEGY,
                                   engine_target=False)  # exit is 10:00 or the stop; a 2.5R target did not help
         logger.info("%s BUY %.2f lots @~%.2f stop %.2f (%.2f%%): %s", TAG, lots, ask, stop, stop_pct * 100, res)
         if res and res.get("status") in ("FILLED", "PARTIAL", "POSITION_CONFIRMED"):

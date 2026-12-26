@@ -2597,8 +2597,12 @@ class JarvisRequestHandler(BaseHTTPRequestHandler):
         orch = getattr(self, "orchestrator", None)
         if path == "/api/monitor":
             from jarvis.api.validation_status import snapshot as validation_snapshot
+            from jarvis.execution.adaptive_monitor import paper_status
+            from jarvis.forward_tests.momentum_trials import dashboard as momentum_status
             llm = getattr(orch, "llm_controller", None)
             self._send_json({
+                "adaptive_paper": paper_status(),
+                "momentum_trials": momentum_status(),
                 "validation": validation_snapshot(),
                 "monitor": getattr(orch, "monitor_state", {}) or {},
                 "position_monitor": (orch._position_monitor_status()

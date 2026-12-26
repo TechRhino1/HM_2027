@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { AdaptivePanel } from "./AdaptivePanel";
 import { useStore } from "../../state/store";
 import { api } from "../../lib/api";
 import { useFeedback } from "../../components/feedback";
@@ -48,6 +49,7 @@ export function OpenPositions() {
   }).then(refresh);
 
   return (
+    <>
     <Card title="Open positions" sub={<>Floating <span className={tone(total)}>{signedMoney(total, ccy)}</span> incl. swap & commission</>}
       actions={<button className="btn danger sm" disabled={!positions?.length} onClick={closeAll}>Close all</button>} flush>
       {!positions?.length ? <Empty title="No open positions" icon="briefcase" /> : (
@@ -90,5 +92,7 @@ export function OpenPositions() {
         </div>
       )}
     </Card>
+    <AdaptivePanel />
+    </>
   );
 }

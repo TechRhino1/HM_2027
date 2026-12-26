@@ -26,3 +26,11 @@ def test_partial_and_existing_trades_are_separate():
     assert len(report["carried_open"]) == len(report["new_open"]) == 1
     assert report["new_open"][0]["booked_on_open"] == -5.2
     assert review(fills, positions[:1], {})["incomplete"] == ["EURUSD"]
+
+
+def test_manual_stop_is_not_a_strategy_win():
+    order = fill(4, 0, 0)
+    order.comment = "HMAlgo2_ManualDesk"
+    report = review([order, fill(4, 10, 1, 3)], [], {})
+    assert report["closed"] == report["wins"] == report["net"] == 0
+    assert report["manual_closed"] == 1 and report["manual_net"] == 2.8

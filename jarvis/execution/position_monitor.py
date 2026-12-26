@@ -163,6 +163,7 @@ class PositionMonitorEngine:
         manual_mode: Optional[str] = None,
     ):
         self.mt5_client     = mt5_client
+        self._closed_market_retry = {}
         self.data_feed      = data_feed
         self.context_engine = context_engine
         self.state_manager  = state_manager
@@ -222,6 +223,9 @@ class PositionMonitorEngine:
         # Forward test of the pre-registered exit variants: virtual stops only, never sent.
         from jarvis.execution.exit_shadow import ExitShadow
         self.exit_shadow = ExitShadow()
+        from jarvis.execution.adaptive_monitor import AdaptiveMonitor
+        self.adaptive = AdaptiveMonitor()
+        self._momentum_armed = {}
         self._closed_excursions_order: list = []
         self._closed_excursions_cap = 512
 
@@ -339,6 +343,8 @@ class PositionMonitorEngine:
 
         positions: List[PositionSnapshot] = self.state_manager.positions
         if not positions:
+            if hasattr(self, "adaptive"):
+                self.adaptive.portfolio = {}
             return
 
         account: Optional[AccountSnapshot] = self.state_manager.account
@@ -375,7 +381,7 @@ class PositionMonitorEngine:
         self._manual_trade_modes = {t: m for t, m in self._manual_trade_modes.items() if t in active_tickets}
         self._layer_last = {k: v for k, v in getattr(self, "_layer_last", {}).items() if k[0] in active_tickets}
         for _name in ("_initial_tp", "_initial_risk_usd", "_entry_ml_prob", "_last_modify_time", "_bar_peak_at",
-                      "_modify_backoff", "_modify_times"):  # _peak_mfe/_peak_mae are retired below, not dropped
+                      "_modify_backoff", "_modify_times", "_momentum_armed"):  # _peak_mfe/_peak_mae are retired below, not dropped
             _d = getattr(self, _name, None)
             if isinstance(_d, dict):
                 for _t in [t for t in _d if t not in active_tickets]:
@@ -403,6 +409,14 @@ class PositionMonitorEngine:
                 self._manage_single_position(pos, equity, balance, emergency_brake)
             except Exception as e:
                 logger.error(f"Error managing position #{pos.ticket}: {e}", exc_info=True)
+        try:
+            from jarvis.execution.adaptive_monitor import exposure
+            from jarvis.forward_tests.modes import is_demo
+            if is_demo():
+                self.adaptive.portfolio = exposure(positions, self._initial_risk_usd,
+                                                   self._initial_risk_dist, equity, self._canon)
+        except Exception:
+            logger.debug("Adaptive exposure unavailable", exc_info=True)
 
     def set_manual_mode(self, ticket: Optional[int] = None, mode: str = "AUTO_PILOT") -> str:
         clean_mode = str(mode or "AUTO_PILOT").upper().strip()
@@ -522,11 +536,21 @@ class PositionMonitorEngine:
             )
             return False
 
+        scheduled = reason in ("ROLLOVER_FLATTEN", "WEEKEND_FLATTEN")
+        if scheduled:
+            previous = self._closed_market_retry.get(pos.ticket)
+            if previous and previous[0] == pos.current_price and time.monotonic() < previous[1]:
+                return False
+            self._closed_market_retry.pop(pos.ticket, None)
         logger.info(
             f"🚪 CANONICAL EXIT: Closing #{pos.ticket} {pos.symbol} {pos.type} @ {pos.current_price:.5f} | "
             f"Reason={reason} | Duration={open_dur_sec/60:.1f}m | Floating PnL=${pos.profit:.2f}"
         )
         res = self.mt5_client.close_position(pos.ticket)
+        if scheduled and res and res.get("status") == "FAILED" and (
+                res.get("retcode") == 10018 or str(res.get("reason")).strip().lower() == "market closed"):
+            self._closed_market_retry[pos.ticket] = (pos.current_price, time.monotonic() + 60)
+            return False
         if res and res.get("status") in ("CLOSED", "PARTIALLY_CLOSED"):
             self._remember_closed_excursions(pos.ticket)
             from jarvis.data import database
@@ -1342,6 +1366,27 @@ class PositionMonitorEngine:
             if not isinstance(_phase_ret, PhaseDone):
                 return _phase_ret
             new_sl = _phase_ret[0]
+        try:
+            from jarvis.forward_tests.modes import is_demo
+            if (is_demo() and not is_manual and not spread_blowout and not self._is_manual_trade(pos)
+                    and pos.sl > 0 and pos.current_price > 0
+                    and getattr(pos, "open_time", None)):
+                candidate = self.adaptive.update(
+                    pos, canon_sym, pos_style, self._initial_sl[pos.ticket], pos.current_price,
+                    atr, open_dur_sec, new_sl, pos.ticket in self._partially_closed_tickets, demo=True)
+                if not in_grace_period and candidate != new_sl:
+                    new_sl = candidate
+                    actions.append("ADAPTIVE_VALIDATED_LOCK")
+                from jarvis.forward_tests.momentum_trials import TAGS, protective_stop
+                if not in_grace_period and canon_sym in TAGS and pos.comment == TAGS[canon_sym]:
+                    lock = protective_stop(pos, canon_sym, self._initial_sl[pos.ticket], new_sl,
+                                           self._peak_mfe.get(pos.ticket, 0.), time.time(),
+                                           self._momentum_armed, demo=True)
+                    if lock != new_sl:
+                        new_sl = lock
+                        actions.append("MOMENTUM_VALIDATED_LOCK")
+        except Exception:
+            logger.debug("Adaptive comparison unavailable", exc_info=True)
         _phase_ret = self._pos_broker_clamp(
             pos, new_sl, symbol, pip_size, spread, live_spread, c_price, digits, new_tp, spec, brake_floor
         )
@@ -1684,7 +1729,7 @@ class PositionMonitorEngine:
         policy = self._exit_policy[pos.ticket]
         # Minimum-lot H1 gold buys can give back an early move before the 1R lock.
         # Use a local policy copy so the experiment cannot alter other tickets.
-        if (getattr(pos, "comment", "") == "FT_GM12_XAUUSD" and pos.type == "BUY"
+        if (getattr(pos, "comment", "") in ("FT_GM12_XAUUSD", "FT_GM6L_XAUUSD") and pos.type == "BUY"
                 and canon_sym == "XAUUSD" and pos.volume == 0.01
                 and not getattr(pos, "is_manual", False) and not self._is_manual_trade(pos)
                 and policy.trail_mode == "institutional" and policy.be_at_r == 1.0
@@ -1696,7 +1741,7 @@ class PositionMonitorEngine:
         # must not keep pushing the profit trigger further from the entry.
         # Derive from the frozen policy each tick so a mode change cannot leak
         # the demo override into another mode or compound the scaling.
-        if (getattr(pos, "comment", "") == "FT_GAS" and pos.type == "BUY" and canon_sym == "XAUUSD"
+        if (getattr(pos, "comment", "") in ("FT_GAS", "FT_GAS_03") and pos.type == "BUY" and canon_sym == "XAUUSD"
                 and not getattr(pos, "is_manual", False) and not self._is_manual_trade(pos)
                 and policy.trail_mode == "institutional" and policy.be_at_r == 1.0
                 and policy.trail_r == 0.7 and policy.lock_floor_r == 0.3):
@@ -3290,6 +3335,7 @@ class PositionMonitorEngine:
 
     def get_status(self) -> Dict[str, Any]:
         return {
+            "adaptive": self.adaptive.snapshot() if hasattr(self, "adaptive") else {},
             "running": self._running,
             "thread_alive": bool(self._thread and self._thread.is_alive()),
             "last_tick_at": self.last_tick_at,

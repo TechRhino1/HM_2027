@@ -94,7 +94,7 @@ def test_forward_entry_rechecks_next_bar_after_block(monkeypatch, tmp_path, stra
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(SETTINGS.forward_tests, "gated", True)
     monkeypatch.setattr(gold_momentum, "forward_test_enabled", lambda _: True)
-    terminal = SimpleNamespace(ACCOUNT_TRADE_MODE_DEMO=0, account_info=lambda: SimpleNamespace(
+    terminal = SimpleNamespace(ACCOUNT_TRADE_MODE_DEMO=0, terminal_info=lambda: SimpleNamespace(connected=True), account_info=lambda: SimpleNamespace(
         login=1, trade_mode=0), positions_get=lambda **_: ())
     monkeypatch.setitem(sys.modules, "MetaTrader5", terminal)
     strategy_class = getattr(gold_momentum, strategy)

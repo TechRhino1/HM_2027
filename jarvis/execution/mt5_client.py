@@ -1547,7 +1547,7 @@ class MT5Client:
                 if result is None or result.retcode not in (getattr(mt5, "TRADE_RETCODE_DONE", 10009), _partial_rc):
                     err_msg = result.comment if result else str(mt5.last_error())
                     logger.error(f"MT5 Close Order Failed for #{ticket}: {err_msg}")
-                    return {"status": "FAILED", "reason": err_msg}
+                    return {"status": "FAILED", "reason": err_msg, "retcode": getattr(result, "retcode", None)}
 
                 # 10010 executed part of the close. Reporting it FAILED made the
                 # caller re-send and close the chunk twice.
