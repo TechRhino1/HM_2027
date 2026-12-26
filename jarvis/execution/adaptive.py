@@ -56,11 +56,24 @@ def floor(mode, f):
     return staged
 
 
-def advance(book, opening, low, high, frame, target):
+def confirmed_floor(state, frame):
+    """BTC paper challenger. Keep hard stops and staged protection active."""
+    prior = state.pop("breach", None)
+    if prior is not None and frame.current < prior and frame.current < 0 and frame.momentum < 0:
+        return math.inf
+    if floor("invalidation", frame) == math.inf:
+        state["breach"] = frame.support if frame.failed else -.2
+    # A previous peak alone is insufficient to make an unreachable new lock
+    # an exit. Arm it only when the completed bar still permits the stop.
+    proposed = floor("staged", frame)
+    return proposed if proposed < frame.current else state["stop"]
+
+
+def advance(book, opening, low, high, frame, target, *, compare_btc=False):
     """Executable-side R bar. Previous stops first, gap through fills at open.
     No retrospective fills at newly discovered highs. Only update after close.
     """
-    for mode in MODES:
+    for mode in (("baseline", "adaptive", "confirmed") if compare_btc else MODES):
         state = book.setdefault(mode, {"stop": -.5 if mode == "cut_half" else -1.})
         if "exit" in state:
             continue
@@ -73,7 +86,7 @@ def advance(book, opening, low, high, frame, target):
         elif high >= target:
             state["exit"] = target
         else:
-            new = floor(mode, frame)
+            new = confirmed_floor(state, frame) if mode == "confirmed" else floor(mode, frame)
             if new >= frame.current and new > state["stop"]:
                 state["pending"] = True
             elif new < frame.current:

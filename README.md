@@ -25,7 +25,7 @@ Confirm the startup log says **DEMO** and check the account in MT5. Open [the da
 
 ## Paper observers and demo eligibility
 
-On Windows, starting HM in **demo mode** launches independent paper observers. The [observer guard](tools/research/observer_guard.py) checks all five readers at startup and every minute. It attempts to start a reader if its snapshot is missing or more than 30 seconds old. Windows file locks prevent duplicate writers. HM must be running and the PC must be awake to collect quotes.
+On Windows, starting HM in **demo mode** launches independent paper observers. The [observer guard](tools/research/observer_guard.py) checks all six readers at startup and every minute. It attempts to start a reader if its snapshot is missing or more than 30 seconds old. Windows file locks prevent duplicate writers. HM must be running and the PC must be awake to collect quotes.
 
 | Paper comparison | What changes | Demo eligibility |
 | --- | --- | --- |
@@ -48,6 +48,7 @@ Run from the repository root. These commands read local snapshots without starti
 .\.venv\Scripts\python.exe -B -m tools.research.session_forward --status
 .\.venv\Scripts\python.exe -B -m tools.research.momentum_forward --status
 .\.venv\Scripts\python.exe -B -m tools.research.sol_spread_forward --status
+.\.venv\Scripts\python.exe -B -m tools.research.exit_trials_dec27 --status
 ```
 
 | Reader covered by automatic recovery | Where to check it |
@@ -57,6 +58,7 @@ Run from the repository root. These commands read local snapshots without starti
 | Gold volatility and BTCUSD activity | Research section of `momentum_forward --status` |
 | SOLUSD 10% and 15% comparison | `sol_spread_forward --status` |
 | Adaptive exits | Dashboard → Portfolio → Open positions |
+| Financing, volatility and BTC exit confirmation | `exit_trials_dec27 --status` |
 
 Check snapshot age separately from quote age. A reader can be healthy while the market is closed. If a snapshot stays stale across two checks, verify that HM is in demo mode, MT5 is connected and the PC is awake.
 
@@ -67,6 +69,22 @@ The [paper comparison](tools/research/sol_spread_forward.py) starts both variant
 Check the last signal for each variant's decision. An occupied slot can prevent a new entry even when the spread passes. Compare completed trades, net and stressed R, drawdown and financing separately. A zero count means there is no result yet. A gap over 60 seconds during an open path resets both comparison arms. The original 10% session trial keeps its own evidence, and the 15% comparison cannot authorize demo orders.
 
 For Gold Asia and SOLUSD, compare the observer heartbeat with the **last fresh quote age**. After quotes recover, `waiting for H4 close` means SOLUSD is between entry windows. `outside Asia entry window` means gold is waiting for the next session. The startup guard tolerates up to one second of clock skew when a snapshot is replaced during a check.
+
+### Financing and exit trials
+
+The [sixth observer](tools/research/exit_trials_dec27.py) records 12 paper variants in a separate local journal. It cannot place broker orders or qualify strategies for demo trading. Use `exit_trials_dec27 --status` above to compare completed trades, wins, financing, net return, stressed return and drawdown. One **R** is the initial risk of a trade.
+
+| Instrument | What the observer compares |
+| --- | --- |
+| SOLUSD H4 | Four combinations of 10% or 15% spread limits and one-day or five-day financing estimates. Two further variants use 15%, one projected day, a 120-hour maximum hold and either a 3R or 4.5R target. All six charge modeled financing for each broker midnight crossed. |
+| Gold Asia | Fixed 03:00 and 10:00 exits versus a choice made at entry in broker time. If the latest completed hourly ATR20 is at or above the median of the preceding 120 readings, the trial chooses 03:00. Otherwise it chooses 10:00. Results count once the 10:00 control has settled. |
+| BTCUSD M5 | Baseline, original adaptive exit and a version that waits for a second losing close below the breached level with negative momentum. Existing protective stops remain active. The separate H1 momentum strategy is unchanged. |
+
+The [36 SOLUSD backtests](reports/sol_financing_dec27.csv) identified two 120-hour variants with positive stressed returns in each year tested. Each had only 51 trades. The [full research report](reports/financing_exits_dec27.md) documents the assumptions, losing periods and reasons to collect fresh forward results.
+
+### ETCUSD and SOLUSD intraday research
+
+`ETCUSD#` is Ethereum Classic. The [historical replay](tools/research/crypto_intraday_review.py) tested momentum and failed-breakout reversals with and without trend and volume filters on 45,000 hourly bars per instrument. All four approaches lost money after stressed costs on both instruments. ETCUSD remains research-only. See the [annual results](reports/crypto_intraday_dec27.csv) and [earlier observer review](reports/observer_review_dec27.md).
 
 ### Closed-market retries in demo mode
 

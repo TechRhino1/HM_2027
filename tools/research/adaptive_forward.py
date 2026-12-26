@@ -50,7 +50,7 @@ def signal(bars):
     return 0, "no setup"
 
 
-def observe(s, bars, bid, ask, stamp, point, rollover):
+def observe(s, bars, bid, ask, stamp, point, rollover, *, compare_btc=False):
     # bars excludes the forming bar. Only enter on a subsequent fresh quote.
     last = int(bars[-1]["time"])
     if s.get("last", 0) >= last:
@@ -108,7 +108,14 @@ def observe(s, bars, bid, ask, stamp, point, rollover):
     p["peak"] = max(hi,p["peak"])
     f = Frame(c,p["peak"],atr/risk,min(prices[-3:]) if len(prices)>=3 else -1.,
               c-prices[-3] if len(prices)>=3 else 0.,(len(prices)+1)/12)
-    advance(p["book"],op,lo,hi,f,2.)
+    advance(p["book"],op,lo,hi,f,2.,compare_btc=compare_btc)
+    if compare_btc:
+        for v in p["book"].values():
+            if "exit" not in v and v.get("pending"):
+                v["exit"] = min(px, 2.)
+                v["trigger"] = "next quote"
+            if "exit" in v and "bar" not in v:
+                v["bar"] = len(prices)+1
     prices.append(c)
     s["status"] = "paper open"
     if len(prices)<12 and rollover>15 and not all("exit" in x for x in p["book"].values()):
@@ -116,7 +123,8 @@ def observe(s, bars, bid, ask, stamp, point, rollover):
     cost = max(.01,(ask-bid)/risk)
     results = {m:round(v.get("exit",px)-cost,5) for m,v in p["book"].items()}
     s.setdefault("closed",[]).append(dict(start=p["opened"],end=stamp,side=side,
-        reason=p["reason"],category=p["category"],net=results,extra_cost=cost))
+        reason=p["reason"],category=p["category"],net=results,extra_cost=cost,
+        **({"exits":p["book"]} if compare_btc else {})))
     s["prior"] = dict(end=last,side=side)
     s.pop("position")
     s["status"] = "paper closed"

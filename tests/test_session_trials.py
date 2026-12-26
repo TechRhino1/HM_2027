@@ -98,14 +98,14 @@ def test_guard_skips_active_observer(monkeypatch,tmp_path):
     child=Mock()
     monkeypatch.setattr(observer_guard.subprocess,"Popen",child)
     observer_guard.ensure()
-    assert child.call_count == 4
+    assert child.call_count == 5
     commands = {c.args[0][3]: c.args[0][4:] for c in child.call_args_list}
-    assert commands == {"tools.research.session_forward": [], "tools.research.sol_spread_forward": [],
+    assert commands == {"tools.research.exit_trials_dec27": [], "tools.research.session_forward": [], "tools.research.sol_spread_forward": [],
                         "tools.research.momentum_forward": ["--watch"], "tools.research.adaptive_forward": ["--watch"]}
     child.reset_mock()
     monkeypatch.setattr(observer_guard.time, "time", lambda: modified + 31)
     observer_guard.ensure()
-    assert child.call_count == 5
+    assert child.call_count == 6
 
 
 @pytest.mark.parametrize("spread,expected", [(.25, {"cap10","cap15"}), (.5, {"cap15"}), (.8, set())])

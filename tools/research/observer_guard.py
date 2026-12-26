@@ -7,6 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 READERS = {
+    "exit_trials_dec27": "data/forward_tests/exit_study_v1.json",
     "risk_shadow": "data/forward_tests/risk_shadow_v1.json",
     "session_forward": "data/forward_tests/session_trials_v1.json",
     "sol_spread_forward": "data/forward_tests/sol_spread_pair_v1.json",
