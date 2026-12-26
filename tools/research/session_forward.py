@@ -134,13 +134,30 @@ def observe(mt, s, symbol, now, offset):
     s.update(healthy=True, fresh=stamp/1000)
 
 
+def display_status(symbol, s, now):
+    if not s["healthy"]:
+        return s["status"]
+    if not 0 <= now-s["fresh"] <= 15:
+        return "quote stale"
+    if s["open"]:
+        return "tracking paper position"
+    bt = clock(s["fresh"]*1000)
+    if symbol == SOL and (bt.hour % 4 or bt.minute >= 3):
+        return "waiting for H4 close"
+    if symbol == GOLD and gold.action(bt, None, s.get("day")) != "BUY":
+        return "outside Asia entry window"
+    return "waiting for signal" if s["status"] == "closed or stale" else s["status"]
+
+
 def status():
     try:
         data = json.loads(FILE.read_text())
         now = time.time()
         print("Asia/SOL age seconds", round(now-data["updated"]))
         for symbol, s in data["symbols"].items():
-            print(symbol, s["status"], "open", list(s["open"]), "gaps", len(s["gaps"]), score(symbol,s,now))
+            age = round(now-s["fresh"],1) if s["fresh"] else None
+            print(symbol, display_status(symbol,s,now), "last fresh quote age (s)", age,
+                  "open", list(s["open"]), "gaps", len(s["gaps"]), score(symbol,s,now))
     except (OSError, ValueError, LookupError, TypeError, ArithmeticError):
         print("Asia/SOL evidence unavailable")
 

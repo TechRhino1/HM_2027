@@ -70,6 +70,30 @@ def test_market_closed_retry_resumes_on_price_change_or_timeout(monkeypatch):
     assert close.call_count == 3
 
 
+def test_closed_market_waits_for_new_quote_but_has_fallback(monkeypatch):
+    m = _monitor()
+    del m._execute_exit
+    m._layer_gate = MagicMock(return_value=True)
+    pos = _pos(WINTER_ROLL, symbol="USDCAD#")
+    now = [100.]
+    monkeypatch.setattr("jarvis.execution.position_monitor.time.monotonic", lambda: now[0])
+    close = m.mt5_client.close_position
+    close.return_value = {"status": "FAILED", "reason": "Market closed"}
+    m.mt5_client.mode = "demo"
+    m.mt5_client.get_tick.return_value = {"age_s": 180000}
+    for elapsed in (0, 61, 120, 899):
+        now[0] = 100 + elapsed
+        assert not m._execute_exit(pos, "ROLLOVER_FLATTEN")
+    assert close.call_count == 1
+    now[0] += 1
+    assert not m._execute_exit(pos, "ROLLOVER_FLATTEN")
+    assert close.call_count == 2
+    now[0] += 61
+    m.mt5_client.get_tick.return_value = {"age_s": 1}
+    assert not m._execute_exit(pos, "ROLLOVER_FLATTEN")
+    assert close.call_count == 3
+
+
 def test_no_close_well_before_rollover():
     m, now = _monitor(), WINTER_ROLL - timedelta(hours=3)
     _run(m, _pos(now - timedelta(hours=1)), now)

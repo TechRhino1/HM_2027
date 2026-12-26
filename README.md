@@ -50,6 +50,12 @@ Run from the repository root. These commands read local snapshots without starti
 
 The second command also reports the independent volatility and volume research. Check snapshot age, quote status, open paths, gaps, closed counts and stressed results separately. A fresh observer can still be waiting for an eligible session. A zero count means no completed observations.
 
+For Gold Asia and SOLUSD, compare the observer heartbeat with the **last fresh quote age**. After quotes recover, `waiting for H4 close` means SOLUSD is between entry windows. `outside Asia entry window` means gold is waiting for the next session. The startup guard tolerates up to one second of clock skew when a snapshot is replaced during a check.
+
+### Closed-market retries in demo mode
+
+If MT5 rejects a scheduled rollover or weekend close because the market is closed, HM retries when the position price changes. At the same price, HM waits 60 seconds before checking quote age. If the quote is still over 60 seconds old, HM defers another close request until quotes recover or 15 minutes have passed since the rejection. This rule leaves protective stops and other exit paths unchanged.
+
 In **Overview → Broker results**, compare rolling 24-hour and 48-hour realised results with current open P&L and the last close time. **Portfolio → Open positions** shows the adaptive paper comparison. Keep broker results separate from simulations. The [crypto session audit](reports/crypto_session_audit_dec27.md) and [risk comparison](reports/risk_review_dec27.csv) use historical prices.
 
 ## Advanced Indian Options AI
@@ -138,6 +144,8 @@ The BTCUSD session starts at 12:00 UTC and ends before 18:00 UTC. The eight-hour
 Entry checks run during the first three minutes of an eligible hour. They require a confirmed demo account, fresh broker data, an acceptable prior and current spread, and no existing position on the symbol. Gold H1, BTCUSD H1 and GER40 M5 record the signal bar before submission to prevent duplicates across restarts. A confirmed verifier timeout allows one fresh check within the entry window. Once flat, each strategy can evaluate the next completed bar.
 
 ## Research and monitoring
+
+The [27 December session review](reports/session_health_dec27.md) covers SOLUSD trading costs, BTCUSD paper exits and the earlier Gold Asia comparison. Only two SOLUSD entries passed the 10% spread filter in the 2026 replay through 26 December. A 15% limit admitted five and improved that year's result, but lost money in 2025. The 10% filter remains in paper testing. The three earlier Gold Asia pairs do not count toward the new 120-pair requirement.
 
 The following figures are historical simulations. **1R** is the initial planned risk per trade. The spread stress test doubles modeled spreads. Actual commissions, slippage and execution timing can change the result.
 

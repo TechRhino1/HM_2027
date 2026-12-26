@@ -539,8 +539,20 @@ class PositionMonitorEngine:
         scheduled = reason in ("ROLLOVER_FLATTEN", "WEEKEND_FLATTEN")
         if scheduled:
             previous = self._closed_market_retry.get(pos.ticket)
-            if previous and previous[0] == pos.current_price and time.monotonic() < previous[1]:
-                return False
+            if previous and previous[0] == pos.current_price:
+                elapsed = time.monotonic() - previous[1]
+                if elapsed < 60:
+                    return False
+                # A rejected session close can otherwise repeat every minute
+                # all weekend. Check for a fresh same-price quote as well as
+                # price changes. Never postpone a safety exit or wait forever.
+                if elapsed < 900 and getattr(self.mt5_client, "mode", None) == "demo":
+                    try:
+                        tick = self.mt5_client.get_tick(pos.symbol)
+                        if isinstance(tick, dict) and float(tick.get("age_s", 0)) > 60:
+                            return False
+                    except (AttributeError, TypeError, ValueError, OSError, RuntimeError):
+                        pass  # Keep the original retry if quote age is unknown.
             self._closed_market_retry.pop(pos.ticket, None)
         logger.info(
             f"🚪 CANONICAL EXIT: Closing #{pos.ticket} {pos.symbol} {pos.type} @ {pos.current_price:.5f} | "
@@ -549,7 +561,7 @@ class PositionMonitorEngine:
         res = self.mt5_client.close_position(pos.ticket)
         if scheduled and res and res.get("status") == "FAILED" and (
                 res.get("retcode") == 10018 or str(res.get("reason")).strip().lower() == "market closed"):
-            self._closed_market_retry[pos.ticket] = (pos.current_price, time.monotonic() + 60)
+            self._closed_market_retry[pos.ticket] = (pos.current_price, time.monotonic())
             return False
         if res and res.get("status") in ("CLOSED", "PARTIALLY_CLOSED"):
             self._remember_closed_excursions(pos.ticket)

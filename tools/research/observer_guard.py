@@ -13,8 +13,12 @@ def ensure():
     for module, filename in READERS.items():
         try:
             path = ROOT / "data/forward_tests" / filename
-            if path.exists() and 0 <= time.time()-path.stat().st_mtime <= 30:
-                continue
+            if path.exists():
+                # A reader can replace the file between clock and stat calls.
+                # Read mtime first and tolerate subsecond filesystem skew.
+                modified = path.stat().st_mtime
+                if -1 <= time.time()-modified <= 30:
+                    continue
             subprocess.Popen([sys.executable, "-B", "-m", "tools.research."+module],
                              cwd=ROOT, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

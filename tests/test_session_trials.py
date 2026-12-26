@@ -52,6 +52,16 @@ def test_sol_trend_and_point_carry():
         t.financing(spec,1)
 
 
+def test_status_recovers_even_when_next_entry_window_is_hours_away():
+    now = ts("10")/1000
+    s = dict(blank(), healthy=True, status="closed or stale", fresh=now-2)
+    assert lab.display_status(t.SOL, s, now) == "waiting for H4 close"
+    assert lab.display_status(t.GOLD, s, now) == "outside Asia entry window"
+    assert lab.display_status(t.SOL, s, now+20) == "quote stale"
+    s.update(healthy=False,status="missing ticks")
+    assert lab.display_status(t.SOL, s, now) == "missing ticks"
+
+
 def test_gold_release_and_gap():
     s = blank()
     for i in range(120):
@@ -83,10 +93,16 @@ def test_guard_skips_active_observer(monkeypatch,tmp_path):
     folder=tmp_path/"data/forward_tests"
     folder.mkdir(parents=True)
     (folder/"risk_shadow_v1.json").touch()
+    modified = (folder/"risk_shadow_v1.json").stat().st_mtime
+    monkeypatch.setattr(observer_guard.time, "time", lambda: modified - .01)
     child=Mock()
     monkeypatch.setattr(observer_guard.subprocess,"Popen",child)
     observer_guard.ensure()
     assert child.call_count==1 and child.call_args.args[0][-1]=="tools.research.session_forward"
+    child.reset_mock()
+    monkeypatch.setattr(observer_guard.time, "time", lambda: modified + 31)
+    observer_guard.ensure()
+    assert child.call_count == 2
 
 
 def test_sol_demo_requires_fresh_matched_evidence(monkeypatch,tmp_path):
