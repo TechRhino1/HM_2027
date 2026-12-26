@@ -25,12 +25,13 @@ Confirm the startup log says **DEMO** and check the account in MT5. Open [the da
 
 ## Paper observers and demo eligibility
 
-On Windows, starting HM in **demo mode** launches independent paper observers. The [observer guard](tools/research/observer_guard.py) checks the risk and session observers at startup and every minute. It attempts to start a reader if its snapshot is missing or more than 30 seconds old. Windows file locks prevent duplicate writers. HM must be running and the PC must be awake to collect quotes.
+On Windows, starting HM in **demo mode** launches independent paper observers. The [observer guard](tools/research/observer_guard.py) checks all five readers at startup and every minute. It attempts to start a reader if its snapshot is missing or more than 30 seconds old. Windows file locks prevent duplicate writers. HM must be running and the PC must be awake to collect quotes.
 
 | Paper comparison | What changes | Demo eligibility |
 | --- | --- | --- |
 | Gold Asia | Compare the 03:00 and 10:00 broker-time exits on the same long entry and initial stop. | At least 120 completed pairs. The early exit must also match or improve the mean and worst percentage outcome, with at most 60% of the original standard deviation. |
 | SOLUSD H4 | Keep the 20/50 EMA crossover and ADX threshold of 20. Require agreement with the 200 EMA, spread within 10% of initial risk and spread plus five days of estimated financing within 20%. | At least 60 closes and 30 entry dates per version. Five days is a cost estimate, not a timed exit. |
+| SOLUSD spread comparison | On the same H4 signal and quote, compare 10% and 15% of initial stop distance. Both retain the 20% combined spread and financing limit. | Paper only. Each arm has one independent slot. Neither contributes to demo eligibility. |
 | Gold and BTCUSD H1 | Test six-hour confirmation for gold, volume and extension checks for BTCUSD, and a profit lock after a 1R move. | A separate [momentum protocol](reports/momentum_forward_protocol_dec26.md) applies. |
 | Gold volatility and BTCUSD activity | Compare a volatility exclusion and a higher tick-volume threshold with fixed exits. | [Research only](reports/risk_plan_dec27.md). These results cannot enable orders. |
 | Adaptive exits | Compare stop, trailing and invalidation methods across the scanner universe. | The [adaptive study](reports/adaptive/README.md) found no qualifying historical group. |
@@ -46,9 +47,24 @@ Run from the repository root. These commands read local snapshots without starti
 ```powershell
 .\.venv\Scripts\python.exe -B -m tools.research.session_forward --status
 .\.venv\Scripts\python.exe -B -m tools.research.momentum_forward --status
+.\.venv\Scripts\python.exe -B -m tools.research.sol_spread_forward --status
 ```
 
-The second command also reports the independent volatility and volume research. Check snapshot age, quote status, open paths, gaps, closed counts and stressed results separately. A fresh observer can still be waiting for an eligible session. A zero count means no completed observations.
+| Reader covered by automatic recovery | Where to check it |
+| --- | --- |
+| Gold Asia and SOLUSD H4 | `session_forward --status` |
+| Gold and BTCUSD H1 | `momentum_forward --status` |
+| Gold volatility and BTCUSD activity | Research section of `momentum_forward --status` |
+| SOLUSD 10% and 15% comparison | `sol_spread_forward --status` |
+| Adaptive exits | Dashboard → Portfolio → Open positions |
+
+Check snapshot age separately from quote age. A reader can be healthy while the market is closed. If a snapshot stays stale across two checks, verify that HM is in demo mode, MT5 is connected and the PC is awake.
+
+### Read the SOLUSD spread comparison
+
+The [paper comparison](tools/research/sol_spread_forward.py) starts both variants together. The limits are percentages of the initial stop distance. For example, a spread of 0.12 against a stop distance of 1.00 exceeds `cap10` but fits `cap15`. Both still require trend confirmation and a combined spread and five-day financing estimate within 20% of initial risk.
+
+Check the last signal for each variant's decision. An occupied slot can prevent a new entry even when the spread passes. Compare completed trades, net and stressed R, drawdown and financing separately. A zero count means there is no result yet. A gap over 60 seconds during an open path resets both comparison arms. The original 10% session trial keeps its own evidence, and the 15% comparison cannot authorize demo orders.
 
 For Gold Asia and SOLUSD, compare the observer heartbeat with the **last fresh quote age**. After quotes recover, `waiting for H4 close` means SOLUSD is between entry windows. `outside Asia entry window` means gold is waiting for the next session. The startup guard tolerates up to one second of clock skew when a snapshot is replaced during a check.
 

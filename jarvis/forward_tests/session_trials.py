@@ -13,6 +13,10 @@ GOLD, SOL = "GOLD.i#", "SOLUSD#"
 
 
 def sol_filter(bars, side, risk, spread, daily):
+    return sol_screen(bars, side, risk, spread, daily, .10)
+
+
+def sol_screen(bars, side, risk, spread, daily, cap):
     if (len(bars) < 250 or side not in (-1, 1) or
             not all(math.isfinite(x) for x in (risk, spread, daily))
             or not (risk > 0 and spread > 0 and daily >= 0)):
@@ -21,7 +25,7 @@ def sol_filter(bars, side, risk, spread, daily):
     if not all(math.isfinite(x) and x > 0 for x in close):
         return False
     ema = close.ewm(span=200, adjust=False).mean().iloc[-1]
-    return bool(side * (close.iloc[-1] - ema) > 0 and spread <= .10*risk
+    return bool(side * (close.iloc[-1] - ema) > 0 and spread <= cap*risk
                 and spread + 5*daily <= .20*risk)
 
 

@@ -8,7 +8,7 @@ import pandas as pd
 
 from jarvis.forward_tests import gold_asia as gold, solusd_h4_trend as sol
 from jarvis.forward_tests.session_trials import (
-    GOLD, SOL, FILE, VERSION, financing, sol_filter, score,
+    GOLD, SOL, FILE, VERSION, financing, sol_filter, sol_screen, score,
 )
 from tools.research.momentum_forward import invalidate
 
@@ -44,7 +44,9 @@ def settle(s, symbol, ticks, now, spec):
                 del s["open"][name]
 
 
-def enter(mt, s, symbol, stamp, bid, ask, spec, offset):
+def enter(mt, s, symbol, stamp, bid, ask, spec, offset, *, compare_spreads=False):
+    if compare_spreads and symbol != SOL:
+        raise ValueError("SOL only")
     bt = clock(stamp)
     day = bt.date().isoformat()
     seconds = bt.hour*3600 + bt.minute*60 + bt.second
@@ -83,11 +85,20 @@ def enter(mt, s, symbol, stamp, bid, ask, spec, offset):
         risk = min(sol.STOP_ATR*signal["atr"], (ask if side == 1 else bid)*sol.SL_CAP_PCT)+spread
         if not math.isfinite(risk) or risk <= spread:
             raise ValueError("invalid risk")
-        ok = sol_filter(bars, side, risk, spread, financing(spec, side))
+        daily = financing(spec, side)
+        ok = sol_filter(bars, side, risk, spread, daily)
         s["bar"] = hour
     s["status"] = "accepted" if ok else "candidate filtered"
-    for name in ("reference", "candidate"):
-        if name in s["open"] or (name == "candidate" and not ok):
+    allowed = {"reference": True, "candidate": ok}
+    if compare_spreads:
+        allowed = {"cap10": ok, "cap15": sol_screen(bars, side, risk, spread, daily, .15)}
+        decision = {k: "occupied" if k in s["open"] else "entered" if v else "filtered"
+                    for k,v in allowed.items()}
+        s.setdefault("signals", []).append(dict(hour=hour, side=side, spread_r=spread/risk,
+            cost_r=(spread+5*daily)/risk, decision=decision))
+        s["status"] = "spread comparison evaluated"
+    for name, accepted in allowed.items():
+        if name in s["open"] or not accepted:
             continue
         deadline = midnight - (21 if name == "candidate" else 14)*3600000
         s["open"][name] = dict(variant=name, opened=stamp, last=stamp,
@@ -95,7 +106,7 @@ def enter(mt, s, symbol, stamp, bid, ask, spec, offset):
             midnight=midnight, deadline=deadline if symbol == GOLD else None, spread_r=spread/risk)
 
 
-def observe(mt, s, symbol, now, offset):
+def observe(mt, s, symbol, now, offset, *, compare_spreads=False):
     s["healthy"] = False
     tick = mt.symbol_info_tick(symbol)
     if not tick or not 0 < tick.bid < tick.ask or not math.isfinite(tick.ask):
@@ -130,7 +141,7 @@ def observe(mt, s, symbol, now, offset):
             settle(s, symbol, ticks, now, spec)
             if len(s["gaps"]) != gaps:
                 return
-    enter(mt, s, symbol, stamp, tick.bid, tick.ask, spec, offset)
+    enter(mt, s, symbol, stamp, tick.bid, tick.ask, spec, offset, compare_spreads=compare_spreads)
     s.update(healthy=True, fresh=stamp/1000)
 
 

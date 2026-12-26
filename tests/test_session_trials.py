@@ -98,11 +98,33 @@ def test_guard_skips_active_observer(monkeypatch,tmp_path):
     child=Mock()
     monkeypatch.setattr(observer_guard.subprocess,"Popen",child)
     observer_guard.ensure()
-    assert child.call_count==1 and child.call_args.args[0][-1]=="tools.research.session_forward"
+    assert child.call_count == 4
+    commands = {c.args[0][3]: c.args[0][4:] for c in child.call_args_list}
+    assert commands == {"tools.research.session_forward": [], "tools.research.sol_spread_forward": [],
+                        "tools.research.momentum_forward": ["--watch"], "tools.research.adaptive_forward": ["--watch"]}
     child.reset_mock()
     monkeypatch.setattr(observer_guard.time, "time", lambda: modified + 31)
     observer_guard.ensure()
-    assert child.call_count == 2
+    assert child.call_count == 5
+
+
+@pytest.mark.parametrize("spread,expected", [(.25, {"cap10","cap15"}), (.5, {"cap15"}), (.8, set())])
+def test_same_tick_sol_comparison(monkeypatch,spread,expected):
+    from tools.research import sol_spread_forward as pair
+    assert pair.FILE != t.FILE
+    s = blank()
+    stamp = ts("04")
+    bars = pd.DataFrame(dict(close=range(1,251), time=[stamp//1000-14400*i for i in range(250,0,-1)]))
+    mt = NS(TIMEFRAME_H4=4,copy_rates_from_pos=lambda *a:bars)
+    spec = NS(swap_mode=1,swap_long=-5.03,swap_short=-5.03,point=.01,swap_rollover3days=7)
+    monkeypatch.setattr(lab.sol,"evaluate",lambda b:dict(entry=1,atr=1.9))
+    for ms in (0,5000):
+        lab.enter(mt,s,t.SOL,stamp+ms,100,100+spread,spec,0,compare_spreads=True)
+    assert set(s["open"]) == expected and len(s["signals"]) == 1
+    lab.settle(s,t.SOL,[(stamp+6000,95,95+spread)],stamp/1000+6,spec)
+    assert {k for k,v in pair.results(s).items() if v["n"]} == expected
+    assert all(r["stress"] < r["net"] < 0 for r in s["closed"])
+    assert not s["open"]
 
 
 def test_sol_demo_requires_fresh_matched_evidence(monkeypatch,tmp_path):

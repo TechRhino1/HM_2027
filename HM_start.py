@@ -434,29 +434,6 @@ def hm_start(mode: str = "live", port: int = 8501, host: str = "127.0.0.1", trad
         if os.name == "nt" and actual_mode == "DEMO":
             from tools.research.observer_guard import supervise
             threading.Thread(target=supervise, daemon=True, name="hm_paper_guard").start()
-            try:
-                import subprocess as child_process
-                from jarvis.execution.adaptive_monitor import paper_status
-                if paper_status()["stale"]:
-                    child_process.Popen(
-                        [sys.executable, "-B", "-m", "tools.research.adaptive_forward", "--watch"],
-                        cwd=os.path.dirname(os.path.abspath(__file__)),
-                        creationflags=child_process.CREATE_NO_WINDOW,
-                        stdin=child_process.DEVNULL, stdout=child_process.DEVNULL,
-                        stderr=child_process.DEVNULL)
-            except Exception:
-                logger.warning("Adaptive paper observer unavailable", exc_info=True)
-            try:
-                from jarvis.forward_tests.momentum_trials import PATH as trial_path
-                if not trial_path.exists() or time.time()-trial_path.stat().st_mtime > 30:
-                    child_process.Popen(
-                        [sys.executable, "-B", "-m", "tools.research.momentum_forward", "--watch"],
-                        cwd=os.path.dirname(os.path.abspath(__file__)),
-                        creationflags=child_process.CREATE_NO_WINDOW,
-                        stdin=child_process.DEVNULL, stdout=child_process.DEVNULL,
-                        stderr=child_process.DEVNULL)
-            except Exception:
-                logger.warning("Gold and BTC paper observer unavailable", exc_info=True)
     orch_thread = threading.Thread(target=orchestrator.start, daemon=True, name="hm_orchestrator")
     orch_thread.start()
     logger.info(f"Autonomous Multi-Asset Trading Engine active ({actual_mode} mode, style {trade_style.upper()}).")
